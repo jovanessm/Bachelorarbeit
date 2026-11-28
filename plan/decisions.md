@@ -43,3 +43,4 @@
 | 2026-11-28 | Backend frozen at 4 workers × 40 ms (design μ = 100); all runs, simulator inputs and model predictions use measured μ from calibration |
 | 2026-11-28 | Testbed transport: plain asyncio TCP, JSON lines, a few persistent multiplexed connections per hop |
 | 2026-11-28 | Alte Leipziger confirmed: company-independent topic is fine |
+| 2026-11-28 | Implementation plan (`11`) confirmed: testbed baseline before simulator baseline; `06` week table follows it; client unit tests added to step 4 |

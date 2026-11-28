@@ -1,6 +1,6 @@
-# Implementation plan (core only) 🟡
+# Implementation plan (core only) ✅
 
-Step-by-step order for implementing the core (retry budget, deadline drop, their pair, baseline, no-retry control). Phase 2 and "only if time" items are not in here. Proposed 2026-11-27, not yet confirmed.
+Step-by-step order for implementing the core (retry budget, deadline drop, their pair, baseline, no-retry control). Phase 2 and "only if time" items are not in here. Proposed 2026-11-27, confirmed 2026-11-28. Fields and values marked ❓ below are still undecided.
 
 ## Principles
 - **Riskiest first.** The testbed baseline is the one thing the prototype has not shown. It comes before the simulator and before any mechanism.
@@ -30,7 +30,8 @@ experiment/
 **Done when:** a fresh clone runs `uv sync && uv run pytest` without errors.
 
 ## Step 1: Shared contract (1 day)
-- [ ] `common/scenario.py`: pydantic model. Fields: `run_id`, `seed`, `config` (baseline / budget / deadline_drop / budget+dd / no_retry), `rho`, `slowdown_s` (D), `k`, `T`, `R`, `backoff_ms` [100, 200, 400], `jitter` (full), `budget_b`, `budget_C`, `S_nominal_ms`, `workers`, `service_ms`, `error_rate` (0 or 0.01), `warmup_s`, `trigger_at_s`, `observe_s` (120), `grace_s` (5). Validates ranges (e.g. 1/k < ρ < 1 warning).
+- [ ] `common/scenario.py`: pydantic model. Fields: `run_id`, `seed`, `config` (baseline / budget / deadline_drop / budget+dd / no_retry), `rho`, `slowdown_s` (D), `k`, `T`, `R`, `backoff_ms` [100, 200, 400], `jitter` (full), `budget_b`, `budget_C`, `S_nominal_ms`, `workers`, `service_ms`, `error_rate` (0 or 0.01), `observe_s` (120), `grace_s` (5). Validates ranges (e.g. 1/k < ρ < 1 warning).
+- [ ] ❓ Decide before coding: warm-up length, trigger time, pre-trigger window used as the goodput reference for "recovered", run length of healthy-state runs, and the response status for a request removed by deadline drop.
 - [ ] `common/protocol.py`: request message (request_id, attempt, send_ts, deadline_ts) and response (status `ok` / `error` / `dropped` / `rejected_shed` / `rejected_breaker`). JSON lines over TCP.
 - [ ] `common/logs.py`: column lists for client per-attempt, client per-second, gateway per-second, backend per-second, run metadata (fields exactly as in `02` Logging). One writer function per table.
 - [ ] Load one hand-written YAML scenario from `scenarios/`.
@@ -60,8 +61,9 @@ experiment/
 - [ ] Per-attempt rows in memory, written after the run (+ grace period).
 - [ ] Client per-second log: attempts original / retry, retries scheduled, in flight.
 - [ ] `config = no_retry` switches retries off.
+- [ ] Unit tests: retry limit R (never more than 4 attempts), backoff ranges per retry (full jitter within [0, backoff]), fresh deadline per retry, which outcomes trigger a retry, no retries in `no_retry`.
 
-**Done when:** a healthy run at 60% load has amplification ≈ 1.01 (1% errors) and no timeouts.
+**Done when:** unit tests pass, and a healthy run at 60% load has amplification ≈ 1.01 (1% errors) and no timeouts.
 
 ## Step 5: Minimal analysis (1 day)
 - [ ] `analysis/per_second.py`: goodput per 1 s (unique originals with an `ok` before their attempt deadline, counted in the second of success).
@@ -150,7 +152,7 @@ experiment/
 | 5 | 13 on pilot data, 14 |
 | 6 | 13 finished, guide check |
 
-Differs from `06` on purpose: testbed baseline before simulator baseline (risk first), so the simulator moves from week 1 to week 2.
+Testbed baseline comes before simulator baseline (risk first); `06` follows this order.
 
 ## Open points for this plan ❓
-- None so far.
+- Step 1: warm-up, trigger time, pre-trigger reference window, healthy-state run length, response status for deadline-dropped requests.

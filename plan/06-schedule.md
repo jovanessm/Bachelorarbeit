@@ -20,10 +20,10 @@
 | Week | Focus | Exit deliverable |
 |---|---|---|
 | 0 (before start) | 1–2 day spike on the Mac: minimal testbed shows stuck baseline + recovering no-retry control ✅ | Go for topic |
-| 1 | Literature check, frozen definitions/parameters, simulator baseline + controls, minimal testbed | Research protocol, outline |
-| 2 | Open-loop generator, testbed baseline, day-1 checks (pool limits, ulimit, stale work, hidden queue limits) | **Checkpoint:** both environments show stuck baseline + recovering no-retry control (first real check of the single-backend design; prototype evidence is simulation only) |
-| 3 | Core mechanisms (retry budget, deadline drop) in simulator, unit tests, positive controls; analytical model | Simulator ready |
-| 4 | Core mechanisms in testbed, telemetry, calibration | Testbed ready; **go/no-go for phase 2** |
+| 1 | Literature check, frozen definitions/parameters; repo + shared contract, open-loop generator check, testbed backend + gateway (`11` steps 0–3) | Research protocol, outline |
+| 2 | Testbed client with retries, minimal analysis, testbed baseline + controls with day-1 checks (pool limits, ulimit, stale work, hidden queue limits), then simulator baseline (`11` steps 4–7) | **Checkpoint:** both environments show stuck baseline + recovering no-retry control (first real check of the single-backend design; prototype evidence is simulation only) |
+| 3 | Model predictions script; core mechanisms (retry budget, deadline drop) in simulator, unit tests, positive controls (`11` steps 8–10) | Simulator ready |
+| 4 | Core mechanisms in testbed, telemetry, calibration, runner + grid (`11` steps 9–12) | Testbed ready; **go/no-go for phase 2** |
 | 5 | Core simulator grid + testbed runs (nights); if go: breaker + shedding in simulator | Raw dataset |
 | 6 | Analysis, decision guide, guide check; if go: phase 2 simulator runs (testbed only if time) | Figures, tables, guide |
 | 7 | Full draft | Draft |
