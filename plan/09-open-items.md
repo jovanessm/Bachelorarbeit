@@ -2,13 +2,13 @@
 
 ## Decisions ❓
 - Map the 8-week plan onto official dates (start/registration date).
-- Workers and service time of the backend (proposal 4 × 40 ms, already used throughout the plan).
-- Testbed transport: plain asyncio TCP (toolstack) vs. aiohttp. Proposal 🟡: plain TCP, JSON lines, a few persistent multiplexed connections per hop (see `02`).
 - Thresholds in H2, H4, H5 and the agreement criterion (🟡 proposals in `01`), including "large backlog" N ≥ 3 × μT. Fix before the main runs.
 - Loads for testbed healthy-state runs (proposal 60% and 90%).
 - Phase 2 only (fix at the go decision, end of week 4): breaker threshold and open time; shedding limit L (+ sweep for H3).
 
 ## Decided ✅ (details in `decisions.md` and the linked files)
+- Backend: 4 workers × 40 ms service time (design μ = 100); measured μ from calibration used everywhere (`01`, `06`).
+- Testbed transport: plain asyncio TCP, JSON lines, a few persistent multiplexed connections per hop (`02`).
 - Testbed machine: old laptop with Fedora (`03`).
 - Timeouts are decided by the client only; the gateway stops waiting at the attempt deadline and sends no timeout response (`02`).
 - Core: retry budget + deadline drop; circuit breaker and load shedding = phase 2 (`03`, `06`).
@@ -23,7 +23,7 @@
 - [x] Exposé v2 due **24.11.2026**: update to new framing, answer Prof. Hahn's 3 questions (mechanism verification, data reduction, ResilienceBench), corrected references.
 - [ ] Exposé v3 due **29.11.2026**: one sentence on the simplification to one backend (reason: no interaction without failover; multi-backend effects → discussion / future work).
 - [ ] Read `thesis/org/empfehlungen_zu_abschlussarbeiten.pdf` and `anleitung_expose.pdf` (page count, required structure).
-- [ ] Confirm with Alte Leipziger that a company-independent topic is fine.
+- [x] Confirm with Alte Leipziger that a company-independent topic is fine.
 - [ ] 1–2 day spike on the Mac before registering (also the first check of the single-backend design outside the prototype).
 - [ ] Check old laptop (CPU, cores, RAM, disk, timer test). Fedora installed ✅.
 - [ ] Verify remaining references (`08-literature.md`).

@@ -41,7 +41,7 @@ experiment/
 - [ ] Open-loop Poisson sender with asyncio: schedule from precomputed exponential gaps on `loop.time()`, never wait for responses.
 - [ ] Dummy echo server that answers immediately.
 - [ ] Per-second log: intended vs. actual send rate, generator lag (actual minus scheduled send time).
-- [ ] A few persistent multiplexed connections (🟡, `02`): many requests in flight per connection, responses matched by request_id. `ulimit -n` and listen backlog generous anyway.
+- [ ] A few persistent multiplexed connections (`02`): many requests in flight per connection, responses matched by request_id. `ulimit -n` and listen backlog generous anyway.
 
 **Done when:** at 400 attempts/s for 60 s, actual rate is within ±2% of intended and p99 lag < 5 ms, on Mac and on the Fedora machine.
 
@@ -153,4 +153,4 @@ experiment/
 Differs from `06` on purpose: testbed baseline before simulator baseline (risk first), so the simulator moves from week 1 to week 2.
 
 ## Open points for this plan ❓
-- Confirm multiplexed persistent connections (🟡 in `02`).
+- None so far.

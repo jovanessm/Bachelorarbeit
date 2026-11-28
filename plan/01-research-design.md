@@ -18,7 +18,7 @@
 ## Definitions ✅
 | Term | Definition |
 |---|---|
-| Capacity μ | Max requests/s the backend can finish (c workers ÷ service time S, 4 ÷ 40 ms = 100), measured in calibration |
+| Capacity μ | Max requests/s the backend can finish. Design value c workers ÷ service time S = 4 ÷ 40 ms = 100; all runs, simulator inputs and model predictions use the μ measured in calibration (`calibration.json`) |
 | Load ρ | Fresh arrival rate as a fraction of μ (λ = ρμ) |
 | Goodput | Unique original requests that succeed: at least one attempt returned ok before that attempt's deadline (attempt send time + T). Counted in the 1 s interval of success. |
 | Recovered | Goodput ≥ 90% of pre-trigger level for 5 consecutive 1 s intervals |

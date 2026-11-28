@@ -29,7 +29,7 @@
 | 7 | Full draft | Draft |
 | 8 | Review, essential reruns, references, reproduction package | Submission-ready |
 
-**Core parameters frozen by end of week 1 ✅:** b = 20%, C = 10, nominal S = 40 ms, T, R, backoff, k.
+**Core parameters frozen by end of week 1 ✅:** b = 20%, C = 10, nominal S = 40 ms, T, R, backoff, k, workers c = 4, service time 40 ms.
 
 ## Phase 2 go/no-go (end of week 4) ✅
 Go only if: the week-2 checkpoint passed, both core mechanisms pass their positive controls in simulator and testbed, and the schedule has not slipped. Phase 2 parameters (breaker threshold and open time, shedding limit L) are fixed at the go decision, before any phase 2 run. No-go: circuit breaker and load shedding → future work, with the analytical predictions from `04`.
