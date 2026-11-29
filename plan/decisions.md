@@ -44,3 +44,4 @@
 | 2026-11-28 | Testbed transport: plain asyncio TCP, JSON lines, a few persistent multiplexed connections per hop |
 | 2026-11-28 | Alte Leipziger confirmed: company-independent topic is fine |
 | 2026-11-28 | Implementation plan (`11`) confirmed: testbed baseline before simulator baseline; `06` week table follows it; client unit tests added to step 4 |
+| 2026-11-29 | H4 without fixed thresholds: no measurable cost = 95% CI of the difference to the baseline within ± one baseline SD (cost side only); outcomes supports / refutes / inconclusive; replaces 98% goodput, 1.1× p99, +0.5 pp |

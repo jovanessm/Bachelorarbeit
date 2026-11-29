@@ -2,7 +2,8 @@
 
 ## Decisions ❓
 - Map the 8-week plan onto official dates (start/registration date).
-- Thresholds in H2, H4, H5 and the agreement criterion (🟡 proposals in `01`), including "large backlog" N ≥ 3 × μT. Fix before the main runs.
+- Thresholds in H2, H5 and the agreement criterion (🟡 proposals in `01`), including "large backlog" N ≥ 3 × μT. Fix before the main runs.
+- H4: how the 95% confidence interval of the difference is computed (e.g. bootstrap over runs). Fix before the main runs.
 - Loads for testbed healthy-state runs (proposal 60% and 90%).
 - Phase 2 only (fix at the go decision, end of week 4): breaker threshold and open time; shedding limit L (+ sweep for H3).
 
