@@ -45,3 +45,4 @@
 | 2026-11-28 | Alte Leipziger confirmed: company-independent topic is fine |
 | 2026-11-28 | Implementation plan (`11`) confirmed: testbed baseline before simulator baseline; `06` week table follows it; client unit tests added to step 4 |
 | 2026-11-29 | H4 without fixed thresholds: no measurable cost = 95% CI of the difference to the baseline within ± one baseline SD (cost side only); outcomes supports / refutes / inconclusive; replaces 98% goodput, 1.1× p99, +0.5 pp |
+| 2026-11-29 | Calendar: work starts 30.11.2026; 4 phases with Christmas break; writing alongside (background/related work in phase 1, model/methodology in phase 2 for the Leseprobe 31.01); submission 04.03.2027 |

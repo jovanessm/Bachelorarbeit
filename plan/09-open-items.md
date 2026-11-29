@@ -1,7 +1,8 @@
 # Open items
 
 ## Decisions ❓
-- Map the 8-week plan onto official dates (start/registration date).
+- Official registration date (calendar itself is fixed in `06`).
+- Leseprobe: required content and length (planned: analytical model + methodology).
 - Thresholds in H2, H5 and the agreement criterion (🟡 proposals in `01`), including "large backlog" N ≥ 3 × μT. Fix before the main runs.
 - H4: how the 95% confidence interval of the difference is computed (e.g. bootstrap over runs). Fix before the main runs.
 - Loads for testbed healthy-state runs (proposal 60% and 90%).

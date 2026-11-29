@@ -14,7 +14,7 @@
 | 1 | ✅ 2026-11-27 | Resolved by simplifying to one backend: μ = its capacity, ρ = λ/μ. `04` scope + multi-backend extension (analytical); `01` definitions (N, offered work); `02` architecture, no failover, logging |
 | 2 | ✅ 2026-11-27 | `04` phase-dependent threshold N* = μT, D* as upper bound + t_r, drop rule with S; `01` goodput + request latency; `02` deadline drop, protocol |
 | 3 | ✅ 2026-11-27 | Core cut to 2 mechanisms (Prof.); optional items demoted to "only if time"; new cut order in `03`, `06` |
-| 4 | open | |
+| 4 | ✅ 2026-11-29 | Calendar in `06`: background and related work drafted in phase 1, analytical model and methodology in phase 2 (Leseprobe 31.01), before the main runs |
 | 5 | 🟡 partly | Done: b = 20%, C = 10; breaker/shedding parameters fixed at phase 2 go. Testbed hardware: old laptop with Fedora. Open: start date |
 
 ## Prof. feedback (2026-11-27)

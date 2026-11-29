@@ -14,7 +14,16 @@
 | 04.03.2027 | **Thesis submission** |
 | 19.03.2027 | Kolloquium |
 
-❓ Official start / registration date and how the 8 weeks map onto these dates are not decided yet.
+## Calendar ✅ (2026-11-29)
+Work starts 30.11.2026. Official registration date still to confirm, it does not change this calendar.
+| Phase | Period | Work (`11` steps) | Writing |
+|---|---|---|---|
+| 1 | 30.11 – 20.12 (3 wks) | Steps 0–7: testbed + simulator baseline, **week-2 checkpoint** | Background, related work |
+| Break | 21.12 – 03.01 | Christmas (light work at most) | |
+| 2 | 04.01 – 24.01 (3 wks) | Steps 8–12: mechanisms, calibration, runner, **phase 2 go/no-go** | Analytical model, methodology |
+| 3 | 25.01 – 14.02 (3 wks) | Main runs, analysis, decision guide, guide check | **Leseprobe 31.01** (analytical model + methodology) |
+| 4 | 15.02 – 04.03 (2.5 wks) | Essential reruns only | Results, guide, discussion, introduction, revision, **submission 04.03** |
+The week numbers below (8-week plan) map onto these phases: weeks 1–2 → phase 1, weeks 3–4 → phase 2, weeks 5–6 → phase 3, weeks 7–8 + buffer → phase 4.
 
 ## 8-week plan ✅ (+ weeks 9–10 buffer; writing runs alongside from week 1)
 | Week | Focus | Exit deliverable |
