@@ -21,9 +21,11 @@
 | Capacity μ | Max requests/s the backend can finish. Design value c workers ÷ service time S = 4 ÷ 40 ms = 100; all runs, simulator inputs and model predictions use the μ measured in calibration (`calibration.json`) |
 | Load ρ | Fresh arrival rate as a fraction of μ (λ = ρμ) |
 | Goodput | Unique original requests that succeed: at least one attempt returned ok before that attempt's deadline (attempt send time + T). Counted in the 1 s interval of success. |
-| Recovered | Goodput ≥ 90% of pre-trigger level for 5 consecutive 1 s intervals |
+| Recovered | Mean goodput over 5 consecutive 1 s intervals ≥ 90% of the pre-trigger level (averaging over 5 s keeps Poisson noise from delaying the detection; changed 2026-11-30) |
+| Pre-trigger level | Mean goodput per second over t = 10–30 s of the run (the 20 s before the trigger, after a 10 s ramp-up) |
+| Run timeline | Warm-up 30 s (excluded from metrics) → trigger at t = 30 s, lasting D → 120 s observation window → ~5 s grace period. Healthy-state runs: 30 s warm-up + 120 s measurement, no trigger |
 | Observation window | 120 s after the slowdown ends |
-| Time to recovery | End of slowdown to start of the 5 s recovered period. Runs that do not recover count as censored (> 120 s) in medians and comparisons |
+| Time to recovery | End of slowdown to start of the first 5 s window that meets the recovered rule. Runs that do not recover count as censored (> 120 s) in medians and comparisons |
 | Retry amplification | Total attempts ÷ original requests |
 | Request latency | First send of the original request to its successful response, across retries (max ≈ 4.7 s). Secondary metric, p50/p99. Not end-to-end deadline compliance |
 | Request failure rate | Share of original requests that fail after all retries |

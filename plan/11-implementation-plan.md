@@ -1,6 +1,6 @@
 # Implementation plan (core only) ✅
 
-Step-by-step order for implementing the core (retry budget, deadline drop, their pair, baseline, no-retry control). Phase 2 and "only if time" items are not in here. Proposed 2026-11-27, confirmed 2026-11-28. Fields and values marked ❓ below are still undecided.
+Step-by-step order for implementing the core (retry budget, deadline drop, their pair, baseline, no-retry control). Phase 2 and "only if time" items are not in here. Proposed 2026-11-27, confirmed 2026-11-28. 
 
 ## Principles
 - **Riskiest first.** The testbed baseline is the one thing the prototype has not shown. It comes before the simulator and before any mechanism.
@@ -31,7 +31,7 @@ experiment/
 
 ## Step 1: Shared contract (1 day)
 - [ ] `common/scenario.py`: pydantic model. Fields: `run_id`, `seed`, `config` (baseline / budget / deadline_drop / budget+dd / no_retry), `rho`, `slowdown_s` (D), `k`, `T`, `R`, `backoff_ms` [100, 200, 400], `jitter` (full), `budget_b`, `budget_C`, `S_nominal_ms`, `workers`, `service_ms`, `error_rate` (0 or 0.01), `observe_s` (120), `grace_s` (5). Validates ranges (e.g. 1/k < ρ < 1 warning).
-- [ ] ❓ Decide before coding: warm-up length, trigger time, pre-trigger window used as the goodput reference for "recovered", run length of healthy-state runs, and the response status for a request removed by deadline drop.
+- [x] Decided 2026-11-30 (`01`, `02`): warm-up 30 s, trigger at t = 30 s, pre-trigger reference = mean goodput t = 10–30 s, healthy-state runs 30 s + 120 s, deadline-dropped requests get no response. Field names for these are decided in step 1.
 - [ ] `common/protocol.py`: request message (request_id, attempt, send_ts, deadline_ts) and response (status `ok` / `error` / `dropped` / `rejected_shed` / `rejected_breaker`). JSON lines over TCP.
 - [ ] `common/logs.py`: column lists for client per-attempt, client per-second, gateway per-second, backend per-second, run metadata (fields exactly as in `02` Logging). One writer function per table.
 - [ ] Load one hand-written YAML scenario from `scenarios/`.
@@ -67,7 +67,7 @@ experiment/
 
 ## Step 5: Minimal analysis (1 day)
 - [ ] `analysis/per_second.py`: goodput per 1 s (unique originals with an `ok` before their attempt deadline, counted in the second of success).
-- [ ] `analysis/per_run.py`: pre-trigger goodput, recovered rule (≥ 90% for 5 consecutive seconds within 120 s), time to recovery, amplification, N trend over last 30 s, forwarded attempts vs. μ → outcome class (`01`).
+- [ ] `analysis/per_run.py`: pre-trigger goodput, recovered rule (5 s mean goodput ≥ 90% of the pre-trigger level, within 120 s), time to recovery, amplification, N trend over last 30 s, forwarded attempts vs. μ → outcome class (`01`).
 - [ ] One plot per run: goodput, attempts/s, N over time, trigger shaded.
 
 **Done when:** classification gives the expected class on 3 hand-made synthetic runs (unit tests).
@@ -155,4 +155,4 @@ experiment/
 Testbed baseline comes before simulator baseline (risk first); `06` follows this order.
 
 ## Open points for this plan ❓
-- Step 1: warm-up, trigger time, pre-trigger reference window, healthy-state run length, response status for deadline-dropped requests.
+- None.
