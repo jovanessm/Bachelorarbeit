@@ -1,0 +1,51 @@
+# Testbed: gateway and backend as containers. Start from experiment/:
+#   docker compose -f testbed/docker-compose.yml up --build -d
+# Then run checks or runs from the host, e.g.:
+#   uv run python -m testbed.check_backend
+# CPU limits are placeholders until the Fedora laptop's cores are known (plan/11 step 3).
+# The load generator joins as a container once it has a run entry point (step 4 / 12).
+
+x-common: &common
+  build:
+    context: ..
+    dockerfile: testbed/Dockerfile
+  volumes:
+    - ../data:/data:Z  # :Z for SELinux on Fedora, ignored elsewhere
+  ulimits:
+    nofile: 65536
+  sysctls:
+    net.core.somaxconn: 4096
+
+services:
+  backend:
+    <<: *common
+    command: python -m testbed.backend
+    environment:
+      HOST: 0.0.0.0
+      PORT: "9100"
+      CONTROL_PORT: "9101"
+      WORKERS: "4"
+      SERVICE_MS: "40"
+      ERROR_RATE: "0.01"
+      SEED: "0"
+      DATA_DIR: /data
+    ports:
+      - "9101:9101"
+    cpus: 1.0  # placeholder
+
+  gateway:
+    <<: *common
+    command: python -m testbed.gateway
+    environment:
+      HOST: 0.0.0.0
+      PORT: "9000"
+      CONTROL_PORT: "9001"
+      BACKEND_HOST: backend
+      BACKEND_PORT: "9100"
+      DATA_DIR: /data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    depends_on:
+      - backend
+    cpus: 1.0  # placeholder
