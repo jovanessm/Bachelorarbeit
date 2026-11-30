@@ -15,6 +15,7 @@ TABLES: dict[str, tuple[str, ...]] = {
     "client_per_second": (
         "t", "intended_rate", "actual_rate", "attempts_original", "attempts_retry",
         "retries_scheduled", "retries_denied_budget", "budget_tokens", "in_flight",
+        "send_lag_p99_ms", "send_lag_max_ms",
     ),
     "gateway_per_second": (
         "t", "received_original", "received_retry", "forwarded_original", "forwarded_retry",
