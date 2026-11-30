@@ -1,0 +1,23 @@
+on:
+  push:
+    paths: ['experiment/**', '.github/workflows/experiment.yml']
+  pull_request:
+    paths: ['experiment/**', '.github/workflows/experiment.yml']
+
+name: experiment
+
+jobs:
+  tests:
+    runs-on: ubuntu-22.04
+    name: Experiment unit tests
+    defaults:
+      run:
+        working-directory: experiment
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - name: Install Python 3.12 and dependencies from uv.lock
+        run: uv sync --locked
+      - name: Run tests
+        run: uv run pytest
