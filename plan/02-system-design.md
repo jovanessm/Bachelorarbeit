@@ -57,6 +57,13 @@ Fields ✅:
 - **Backend, per second:** queue length, arrivals, completed, completed after deadline, dropped by deadline drop, shed (phase 2), busy workers, time spent on expired work, trigger on/off.
 - **Run metadata:** scenario, configuration, seed, machine, calibration version, Git commit. **Host, per second:** CPU, memory, open file descriptors.
 
+Data formats ✅ (2026-11-30, implemented in `experiment/common/`):
+- **Time in logs:** seconds since run start (simulator starts at 0; testbed converts its wall-clock timestamps when writing). Per-second tables use `t` = whole second since run start.
+- **Scenario file (YAML):** `scenario_id`, `kind` (trigger / healthy), `config` (baseline / budget / deadline_drop / budget_deadline_drop / no_retry), `seed`, `rho` (load; the rate is computed from μ in `calibration.json`, μ = 100 until calibrated), `slowdown_s` (trigger runs only), timeline fields `warmup_s`, `trigger_at_s`, `reference_window_s`, `observe_s`, `measure_s`, `grace_s`, and the frozen parameters as defaults (`timeout_s`, `max_retries`, `backoff_ms`, `jitter`, `budget_ratio`, `budget_capacity`, `nominal_service_ms`, `workers`, `service_ms`, `slowdown_factor`, `error_rate` = 0.01). Unknown fields are rejected.
+- **IDs:** `scenario_id = <config>_<kind>_rho<load %>_d<duration s>_s<seed>` (no `_d…` for healthy runs), e.g. `budget_trigger_rho80_d20_s03`. The runner adds the environment: `run_id = <env>_<scenario_id>` with env `sim` / `tb`; a repeated flagged run gets the suffix `_rerun<n>`.
+- **Protocol:** JSON lines over TCP. Request `{"id", "attempt", "send_ts", "deadline_ts"}`, response `{"id", "attempt", "status"}` with status `ok` / `error`; ids count up per run, attempt 0 = first. Phase 2 statuses only if phase 2 happens. Deadline-dropped requests get no response.
+- **Files per run** in `data/<run_id>/`, CSV: `client_attempts.csv`, `client_per_second.csv`, `gateway_per_second.csv`, `backend_per_second.csv`, `host_per_second.csv` (testbed only), plus `metadata.json`. Column names as in `experiment/common/logs.py`. Added beyond the field list above: gateway `late_responses_discarded`, backend `in_system` (N). Phase 2 columns only if phase 2 happens.
+
 Metric sources: goodput and amplification and healthy-state cost from client rows; request latency from client rows (first send_ts per request_id); offered work from gateway forwarded counts (this, not client attempts, is the work offered to the backend); attempts/s from client per-second log; queue and trend from the backend (gateway in-flight separately); wasted work from the backend; mechanism telemetry from client (budget), gateway (breaker), backend (deadline drop, shedding); run flagging from generator lag and host metrics.
 
 ## Calibration ✅

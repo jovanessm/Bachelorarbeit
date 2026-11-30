@@ -49,3 +49,4 @@
 | 2026-11-30 | Run timeline: warm-up 30 s (excluded), trigger at t = 30 s, pre-trigger reference = mean goodput t = 10–30 s, observation 120 s, grace 5 s; healthy-state runs 30 s + 120 s |
 | 2026-11-30 | Recovered = 5 s mean goodput ≥ 90% of pre-trigger level (was: each of 5 consecutive seconds ≥ 90%; Poisson noise would delay detection) |
 | 2026-11-30 | Deadline-dropped requests get no response; counted in backend per-second log |
+| 2026-11-30 | Data formats (`02`): relative time in logs; load stored as ρ; frozen parameters as schema defaults; scenario_id in YAML, run_id = <env>_<scenario_id> (+ _rerun<n>); protocol statuses ok/error only; CSV per table per run; added late_responses_discarded and in_system |

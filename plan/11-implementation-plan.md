@@ -29,12 +29,12 @@ experiment/
 
 **Done when:** a fresh clone runs `uv sync && uv run pytest` without errors.
 
-## Step 1: Shared contract (1 day)
-- [ ] `common/scenario.py`: pydantic model. Fields: `run_id`, `seed`, `config` (baseline / budget / deadline_drop / budget+dd / no_retry), `rho`, `slowdown_s` (D), `k`, `T`, `R`, `backoff_ms` [100, 200, 400], `jitter` (full), `budget_b`, `budget_C`, `S_nominal_ms`, `workers`, `service_ms`, `error_rate` (0 or 0.01), `observe_s` (120), `grace_s` (5). Validates ranges (e.g. 1/k < ρ < 1 warning).
+## Step 1: Shared contract (1 day) ✅ 2026-11-30
+- [x] `common/scenario.py`: pydantic model, field names as decided in `02` (Data formats), frozen parameters as defaults, unknown fields rejected, consistency checks, warning for ρ ≤ 1/k.
 - [x] Decided 2026-11-30 (`01`, `02`): warm-up 30 s, trigger at t = 30 s, pre-trigger reference = mean goodput t = 10–30 s, healthy-state runs 30 s + 120 s, deadline-dropped requests get no response. Field names for these are decided in step 1.
-- [ ] `common/protocol.py`: request message (request_id, attempt, send_ts, deadline_ts) and response (status `ok` / `error` / `dropped` / `rejected_shed` / `rejected_breaker`). JSON lines over TCP.
-- [ ] `common/logs.py`: column lists for client per-attempt, client per-second, gateway per-second, backend per-second, run metadata (fields exactly as in `02` Logging). One writer function per table.
-- [ ] Load one hand-written YAML scenario from `scenarios/`.
+- [x] `common/protocol.py`: request message (id, attempt, send_ts, deadline_ts) and response (status `ok` / `error`; deadline-dropped requests get no response). JSON lines over TCP.
+- [x] `common/logs.py`: column lists for client per-attempt, client per-second, gateway per-second, backend per-second, run metadata (fields as in `02` Logging / Data formats). One generic writer and reader that check the columns per table, plus metadata as JSON.
+- [x] Load one hand-written YAML scenario from `scenarios/`.
 
 **Done when:** a unit test round-trips a scenario YAML and writes/reads an empty CSV of each table.
 
@@ -100,7 +100,7 @@ experiment/
 - [ ] Positive control: moderate load, short slowdown → amplification ≈ 1 + b, recovers (3 reps each environment).
 
 ## Step 10: Deadline drop (1–2 days, simulator then testbed)
-- [ ] Backend checks when a worker takes a request: drop if `now + S_nominal ≥ deadline_ts`, respond `dropped`, cost ~0.
+- [ ] Backend checks when a worker takes a request: drop if `now + S_nominal ≥ deadline_ts`, no response, cost ~0.
 - [ ] Gateway keeps dropping already-expired only.
 - [ ] Telemetry: dropped by deadline drop per second, wasted-work time.
 - [ ] Unit tests: boundary cases (exactly at deadline, 1 ms either side), not applied in baseline.

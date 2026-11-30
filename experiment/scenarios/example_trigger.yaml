@@ -1,0 +1,19 @@
+# One scenario = one run. Simulator and testbed read the same file.
+#
+# scenario_id format: <config>_<kind>_rho<load>_d<duration>_s<seed>
+#   config    baseline | budget | deadline_drop | budget_deadline_drop | no_retry
+#   kind      trigger (with slowdown) | healthy (no trigger, no _d part)
+#   load      rho in percent of capacity (0.80 -> rho80)
+#   duration  slowdown in seconds (20 -> d20)
+#   seed      two digits (3 -> s03)
+# The runner adds the environment: run_id = <env>_<scenario_id>, env = sim | tb
+#   e.g. sim_budget_trigger_rho80_d20_s03 (a repeated flagged run: ..._rerun1)
+#
+# Only the varying fields are listed; timeline and frozen parameters use the
+# defaults in experiment/common/scenario.py (plan/02, plan/06).
+scenario_id: budget_trigger_rho80_d20_s03
+kind: trigger
+config: budget
+seed: 3
+rho: 0.8
+slowdown_s: 20
