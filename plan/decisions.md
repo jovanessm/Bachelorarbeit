@@ -50,3 +50,4 @@
 | 2026-11-30 | Recovered = 5 s mean goodput ≥ 90% of pre-trigger level (was: each of 5 consecutive seconds ≥ 90%; Poisson noise would delay detection) |
 | 2026-11-30 | Deadline-dropped requests get no response; counted in backend per-second log |
 | 2026-11-30 | Data formats (`02`): relative time in logs; load stored as ρ; frozen parameters as schema defaults; scenario_id in YAML, run_id = <env>_<scenario_id> (+ _rerun<n>); protocol statuses ok/error only; CSV per table per run; added late_responses_discarded and in_system |
+| 2026-11-30 | Generator: 4 multiplexed connections; overdue sends catch up (sent late, lag recorded); intended_rate = scheduled sends per second; client_per_second gets send_lag_p99_ms, send_lag_max_ms |

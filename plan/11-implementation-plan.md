@@ -39,12 +39,15 @@ experiment/
 **Done when:** a unit test round-trips a scenario YAML and writes/reads an empty CSV of each table.
 
 ## Step 2: Testbed generator alone (1–2 days) ⚠️ biggest risk
-- [ ] Open-loop Poisson sender with asyncio: schedule from precomputed exponential gaps on `loop.time()`, never wait for responses.
-- [ ] Dummy echo server that answers immediately.
-- [ ] Per-second log: intended vs. actual send rate, generator lag (actual minus scheduled send time).
-- [ ] A few persistent multiplexed connections (`02`): many requests in flight per connection, responses matched by request_id. `ulimit -n` and listen backlog generous anyway.
+- [x] Open-loop Poisson sender with asyncio: schedule from precomputed exponential gaps on `loop.time()`, never wait for responses.
+- [x] Dummy echo server that answers immediately.
+- [x] Per-second log: intended vs. actual send rate, generator lag (actual minus scheduled send time).
+- [x] A few persistent multiplexed connections (`02`): many requests in flight per connection, responses matched by request_id. `ulimit -n` and listen backlog generous anyway.
+- [x] Decided 2026-11-30: 4 connections; generator checked as a plain Python process (no Docker); files `testbed/generator.py`, `testbed/echo_server.py`, `testbed/check_generator.py` (`--rate`, `--duration`); overdue sends are sent late (catch up) and their lag recorded; lag columns added to `client_per_second`.
 
 **Done when:** at 400 attempts/s for 60 s, actual rate is within ±2% of intended and p99 lag < 5 ms, on Mac and on the Fedora machine.
+
+Status 2026-11-30: implemented, 26 tests pass. Check run in the Linux VM on the Mac (4 cores): worst per-second deviation 1.03%, p99 lag 3.8 ms → PASS. macOS native (Jovaness, 2026-11-30): worst deviation 0.28%, lag p50 0.26 ms, p99 1.11 ms, max 13.6 ms → PASS. Still open: Fedora laptop (`uv run python -m testbed.check_generator --rate 400 --duration 60`).
 
 ## Step 3: Testbed backend + gateway (2 days)
 - [ ] Backend: `asyncio.Queue` (unbounded), `workers` tasks, each does `await asyncio.sleep(service_ms × factor)`. Stale work kept (no drop yet).
