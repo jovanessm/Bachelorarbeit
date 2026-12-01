@@ -30,8 +30,8 @@
 - [ ] Read `thesis/org/empfehlungen_zu_abschlussarbeiten.pdf` and `anleitung_expose.pdf` (page count, required structure).
 - [x] Confirm with Alte Leipziger that a company-independent topic is fine.
 - [ ] 1–2 day spike on the Mac before registering (also the first check of the single-backend design outside the prototype).
-- [ ] Check old laptop (CPU, cores, RAM, disk, timer test). Fedora installed ✅. Known: i5-8265U, 4 cores / 8 threads, 7.6 GB RAM, kernel 7.3.6, Fedora 45, uv + tests work. Open: disk, timer test.
-- [ ] Fedora setup: install Docker (Fedora 45 not yet in Docker's list: docker-ce repo, else `moby-engine` + `docker-compose`); performance mode via `tuned` + `tuned-ppd` or `cpupower frequency-set -g performance` (`powerprofilesctl` missing).
+- [x] Check old laptop (CPU, cores, RAM, disk, timer test). Fedora installed ✅. Known: i5-8265U, 4 cores / 8 threads, 7.6 GB RAM, kernel 7.3.6, Fedora 45, uv + tests work. Open: disk, timer test.
+- [x] Fedora setup (done 2026-12-01: Docker 29.10.1 + Compose v5.8.1, `cpupower` performance governor): install Docker (Fedora 45 not yet in Docker's list: docker-ce repo, else `moby-engine` + `docker-compose`); performance mode via `tuned` + `tuned-ppd` or `cpupower frequency-set -g performance` (`powerprofilesctl` missing).
 - [ ] Verify remaining references (`08-literature.md`).
 - [ ] Optional: check ResilienceBench-Operator.
 

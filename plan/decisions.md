@@ -55,3 +55,4 @@
 | 2026-12-01 | 1% random errors (`error_rate` = 0.01) in all runs, trigger and healthy-state |
 | 2026-12-01 | H2 tested like H4: 95% CI of the difference in median time to recovery (budget − deadline drop, non-recovery censored) above 0 → supports, below → refutes, crossing → inconclusive; replaces "≥ 2 ×" (Exposé v3 states only the direction) |
 | 2026-12-01 | CPU pinning on Fedora: backend CPU 1, gateway CPU 2, generator CPU 3 (one physical core each, no shared hyperthread siblings); core 0 for OS/Docker/SSH; OS not confined (option A), host CPU log shows interference |
+| 2026-12-01 | Step 4 client: backoff from the moment of failure; late responses = timeout; timeout rows end_ts = deadline, latency = T; originals stop at window end, retries continue in grace, unresolved = timeout; separate seeded streams for arrivals and jitter; retries_scheduled at decision, attempts_retry at send; check: healthy ρ = 0.6, amplification 1.01 ± 0.003, 0 timeouts |

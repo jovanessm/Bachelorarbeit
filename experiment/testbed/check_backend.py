@@ -7,7 +7,7 @@ grow as the model predicts during a slowdown?
    requests in the backend must grow at about λ − μ/k, ±15%, with μ the
    capacity measured in step 1 (model predictions use measured μ, plan/01).
 
-Generator without retries (those come in step 4). Uses running servers
+Generator with retries off. Uses running servers
 (e.g. docker compose up) or, with --spawn, starts them as plain processes.
 
     uv run python -m testbed.check_backend --spawn
@@ -57,7 +57,10 @@ async def run_phase(run_id: str, schedule: np.ndarray, slowdown=None) -> list[di
             await send_control(HOST, BACKEND_CONTROL, "slowdown", factor=factor, duration_s=duration_s)
 
         asyncio.create_task(trigger())
-    await run_generator(HOST, GATEWAY, schedule, wait_after_s=0.5)
+    await run_generator(  # plain load: retries off; stop 0.5 s after the last send, as before
+        HOST, GATEWAY, schedule, np.random.default_rng(0), duration_s=float(schedule[-1]),
+        timeout_s=1.0, backoff_ms=(100, 200, 400), retries=False, grace_s=0.5,
+    )
     await send_control(HOST, GATEWAY_CONTROL, "stop", run_id=run_id)
     await send_control(HOST, BACKEND_CONTROL, "stop", run_id=run_id)
     return read_table(DATA / run_id, "backend_per_second")

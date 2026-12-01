@@ -50,31 +50,37 @@ def main() -> int:
     try:
         wait_for_port(args.host, args.port)
         schedule = poisson_schedule(args.rate, args.duration, args.seed)
-        log = asyncio.run(run_generator(args.host, args.port, schedule, args.connections))
+        log = asyncio.run(run_generator(  # retries off: this checks the send schedule only
+            args.host, args.port, schedule, np.random.default_rng(args.seed), duration_s=args.duration,
+            timeout_s=1.0, backoff_ms=(100, 200, 400), retries=False, grace_s=1.0,
+            connections=args.connections,
+        ))
     finally:
         server.terminate()
         server.wait()
 
-    rows = per_second_rows(log, args.duration)
+    rows = per_second_rows(log, int(np.ceil(args.duration)))
     out = Path("data/checks") / f"generator_rate{args.rate:g}_d{args.duration:g}_s{args.seed:02d}"
     out.mkdir(parents=True, exist_ok=True)
     write_table(out, "client_per_second", rows)
 
-    lag_ms = (log.sent - log.scheduled) * 1000
+    originals = sorted((r for r in log.attempts if r["attempt"] == 0), key=lambda r: r["request_id"])
+    sent = np.array([r["send_ts"] for r in originals])
+    answered = sum(1 for r in originals if r["outcome"] == "ok")
+    lag_ms = (sent - log.scheduled) * 1000
     deviations = [abs(r["actual_rate"] - r["intended_rate"]) / r["intended_rate"] for r in rows]
     worst = max(deviations)
     p50, p99, lag_max = np.percentile(lag_ms, 50), np.percentile(lag_ms, 99), lag_ms.max()
     rate_ok = worst <= MAX_RATE_DEVIATION
     lag_ok = p99 < MAX_P99_LAG_MS
 
-    print(f"scheduled {len(log.scheduled)}, sent {int(np.isfinite(log.sent).sum())}, "
-          f"responses {len(log.received)}")
+    print(f"scheduled {len(log.scheduled)}, sent {len(sent)}, answered ok in time {answered}")
     print(f"per-second deviation actual vs. scheduled: worst {worst:.2%} "
           f"(limit {MAX_RATE_DEVIATION:.0%}) {'OK' if rate_ok else 'FAIL'}")
     print(f"send lag p50 {p50:.3f} ms, p99 {p99:.3f} ms (limit {MAX_P99_LAG_MS} ms), "
           f"max {lag_max:.3f} ms {'OK' if lag_ok else 'FAIL'}")
     print(f"per-second log: {out}/client_per_second.csv")
-    passed = rate_ok and lag_ok and len(log.received) == len(log.scheduled)
+    passed = rate_ok and lag_ok and answered == len(log.scheduled)
     print("PASS" if passed else "FAIL")
     return 0 if passed else 1
 

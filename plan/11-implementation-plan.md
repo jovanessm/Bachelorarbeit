@@ -38,7 +38,7 @@ experiment/
 
 **Done when:** a unit test round-trips a scenario YAML and writes/reads an empty CSV of each table.
 
-## Step 2: Testbed generator alone (1–2 days) ⚠️ biggest risk
+## Step 2: Testbed generator alone (1–2 days) ✅ 2026-12-01
 - [x] Open-loop Poisson sender with asyncio: schedule from precomputed exponential gaps on `loop.time()`, never wait for responses.
 - [x] Dummy echo server that answers immediately.
 - [x] Per-second log: intended vs. actual send rate, generator lag (actual minus scheduled send time).
@@ -47,29 +47,32 @@ experiment/
 
 **Done when:** at 400 attempts/s for 60 s, actual rate is within ±2% of intended and p99 lag < 5 ms, on Mac and on the Fedora machine.
 
-Status 2026-11-30: implemented, 26 tests pass. Check run in the Linux VM on the Mac (4 cores): worst per-second deviation 1.03%, p99 lag 3.8 ms → PASS. macOS native (Jovaness, 2026-11-30): worst deviation 0.28%, lag p50 0.26 ms, p99 1.11 ms, max 13.6 ms → PASS. Still open: Fedora laptop (`uv run python -m testbed.check_generator --rate 400 --duration 60`).
+Status 2026-11-30: implemented, 26 tests pass. Check run in the Linux VM on the Mac (4 cores): worst per-second deviation 1.03%, p99 lag 3.8 ms → PASS. macOS native (Jovaness, 2026-11-30): worst deviation 0.28%, lag p50 0.26 ms, p99 1.11 ms, max 13.6 ms → PASS. Fedora laptop (2026-12-01, performance governor): worst deviation 0.79%, p99 lag 3.05 ms → PASS.
 
-## Step 3: Testbed backend + gateway (2 days)
+## Step 3: Testbed backend + gateway (2 days) ✅ 2026-12-01
 - [x] Backend: `asyncio.Queue` (unbounded), `workers` tasks, each does `await asyncio.sleep(service_ms × factor)`. Stale work kept (no drop yet).
 - [x] Trigger endpoint (control port): set factor = k at a time, reset after D.
 - [x] Backend per-second sampler: queue length, N = queue + busy, arrivals, completed, completed after deadline, busy workers, time spent on expired work, trigger on/off.
 - [x] 1% random error responses when `error_rate` > 0.
 - [x] Gateway: forward, stop waiting at the attempt deadline (no timeout response; the client decides timeouts), discard and count late backend responses. Drop already-expired requests on arrival. Per-second counters (received, forwarded, dropped expired; split original / retry).
-- [ ] `docker-compose.yml`: 3 services, `cpus`/`cpuset` per container, raised listen backlog and ulimits (`setup.sh`). Written for gateway + backend; pinned 2026-12-01 (backend CPU 1, gateway CPU 2, generator CPU 3 via `taskset`); generator container follows in step 4/12.
+- [x] `docker-compose.yml`: 3 services, `cpus`/`cpuset` per container, raised listen backlog and ulimits (`setup.sh`). Written for gateway + backend; pinned 2026-12-01 (backend CPU 1, gateway CPU 2, generator CPU 3 via `taskset`); generator container follows in step 4/12.
 - [x] Decided 2026-11-30: error responses come after the normal service time (errors use capacity); `expired_work_s` = service time of requests that finish after their attempt deadline; slowdown started via a control port (JSON command); Docker Compose written now with placeholder CPU limits 🟡, final values after the Fedora check.
 
 **Done when:** a 100 req/s ramp shows capacity ≈ 100 req/s, and N during the slowdown grows at about λ − μ/k.
 
-Status 2026-11-30: backend, gateway, control port, `check_backend.py`, Dockerfile, `docker-compose.yml` (gateway + backend, placeholder CPU limits; generator container follows in step 4/12), `runner/setup.sh`; 30 tests pass. Check (`uv run python -m testbed.check_backend --spawn`, plain processes): Linux VM (8 s steps) capacity 95.5 req/s (design 100, ±5%), backlog growth 34.6/s vs. λ − μ/k = 32.2 with measured μ (±15%) → PASS; macOS native (Jovaness) capacity 98.5, growth 33.8 vs 30.8 → PASS. Still open: Docker run (Mac and Fedora), Fedora run, CPU pinning instead of placeholder limits (Fedora: 4 physical cores, 8 threads).
+Status 2026-11-30: backend, gateway, control port, `check_backend.py`, Dockerfile, `docker-compose.yml` (gateway + backend, placeholder CPU limits; generator container follows in step 4/12), `runner/setup.sh`; 30 tests pass. Check (`uv run python -m testbed.check_backend --spawn`, plain processes): Linux VM (8 s steps) capacity 95.5 req/s (design 100, ±5%), backlog growth 34.6/s vs. λ − μ/k = 32.2 with measured μ (±15%) → PASS; macOS native (Jovaness) capacity 98.5, growth 33.8 vs 30.8 → PASS. Docker on Mac: capacity 95.8, growth 34.6 vs 32.1 → PASS. Fedora (2026-12-01, Docker 29.10.1, Compose v5.8.1): plain processes capacity 97.5, growth 34 → PASS; Docker unpinned 97.5, 34.1 vs 31.2 → PASS; Docker pinned (backend CPU 1, gateway CPU 2, generator `taskset -c 3`) 97.8, 34.0 vs 31.1 → PASS. Backlog grows 8–12% faster than the model in every run (systematic, within tolerance; note for model vs. simulator). Checks must wait a few seconds after `docker compose up -d` (gateway not yet listening → connection reset).
 
-## Step 4: Testbed client with retries (1–2 days)
-- [ ] Per attempt: timeout T, retry on timeout / error / rejection, R = 3, backoff 100/200/400 ms with full jitter, fresh deadline per retry.
-- [ ] Per-attempt rows in memory, written after the run (+ grace period).
-- [ ] Client per-second log: attempts original / retry, retries scheduled, in flight.
-- [ ] `config = no_retry` switches retries off.
-- [ ] Unit tests: retry limit R (never more than 4 attempts), backoff ranges per retry (full jitter within [0, backoff]), fresh deadline per retry, which outcomes trigger a retry, no retries in `no_retry`.
+## Step 4: Testbed client with retries (1–2 days) ✅ 2026-12-01
+- [x] Per attempt: timeout T, retry on timeout / error / rejection, R = 3, backoff 100/200/400 ms with full jitter, fresh deadline per retry.
+- [x] Per-attempt rows in memory, written after the run (+ grace period).
+- [x] Client per-second log: attempts original / retry, retries scheduled, in flight.
+- [x] `config = no_retry` switches retries off.
+- [x] Unit tests: retry limit R (never more than 4 attempts), backoff ranges per retry (full jitter within [0, backoff]), fresh deadline per retry, which outcomes trigger a retry, no retries in `no_retry`.
+- [x] Decided 2026-12-01: backoff wait starts when the attempt failed (deadline for a timeout, arrival of the error response); a response after the client's deadline counts as `timeout` and is ignored; timeout rows: `end_ts` = deadline, `latency_ms` = T × 1000; originals stop at the end of the measurement window, scheduled retries may still go out during the grace period, attempts unresolved at the end are written as `timeout`; separate seeded streams for arrivals and jitter (`numpy.random.SeedSequence(seed).spawn`); `retries_scheduled` counted when the retry is decided, `attempts_retry` when sent, `in_flight` = attempts sent with open outcome; retries added to `testbed/generator.py`, check in `testbed/check_client.py --spawn`; done-when check: healthy run at ρ = 0.6 (60 req/s with design μ = 100), 30 s + 120 s, amplification over all originals within 1.01 ± 0.003 and 0 timeouts.
 
 **Done when:** unit tests pass, and a healthy run at 60% load has amplification ≈ 1.01 (1% errors) and no timeouts.
+
+Status 2026-12-01: timeouts and retries added to `run_generator` in `testbed/generator.py` (one generator; the step 2 and 3 checks use it with `retries=False`), `testbed/check_client.py`, `tests/test_client.py`; 41 tests pass. Step 2 and 3 checks rerun with it in the Linux VM: generator 0.79%, p99 lag 3.68 ms → PASS; backend capacity 95.5, growth 34.5 vs 32.2 → PASS (Fedora rerun open). Check (`uv run python -m testbed.check_client --spawn`, plain processes, Linux VM on the Mac): 8,998 originals, 100 errors, 0 timeouts, amplification 1.0111 (1.01 ± 0.003) → PASS. Observed: per-second send lag p99 up to ~11 ms in the first seconds, median ~5.6 ms after warm-up, in the VM at 60 req/s (per-second p99 of ~60 sends ≈ that second's maximum, so not directly comparable to step 2's overall p99; not a step 4 criterion; check on Fedora with `taskset -c 3`).
 
 ## Step 5: Minimal analysis (1 day)
 - [ ] `analysis/per_second.py`: goodput per 1 s (unique originals with an `ok` before their attempt deadline, counted in the second of success).
