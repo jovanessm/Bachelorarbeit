@@ -2,8 +2,10 @@
 #   docker compose -f testbed/docker-compose.yml up --build -d
 # Then run checks or runs from the host, e.g.:
 #   uv run python -m testbed.check_backend
-# CPU limits are placeholders until the Fedora laptop's cores are known (plan/11 step 3).
-# The load generator joins as a container once it has a run entry point (step 4 / 12).
+# CPU pinning (plan/09, 2026-12-01): one physical core per busy component, core 0
+# (CPUs 0 and 4) left to the OS. Backend CPU 1, gateway CPU 2, generator CPU 3.
+# The generator still runs on the host: start it with `taskset -c 3 uv run ...`.
+# It joins as a container once it has a run entry point (step 4 / 12).
 
 x-common: &common
   build:
@@ -31,7 +33,7 @@ services:
       DATA_DIR: /data
     ports:
       - "9101:9101"
-    cpus: 1.0  # placeholder
+    cpuset: "1"  # physical core 1
 
   gateway:
     <<: *common
@@ -48,4 +50,4 @@ services:
       - "9001:9001"
     depends_on:
       - backend
-    cpus: 1.0  # placeholder
+    cpuset: "2"  # physical core 2

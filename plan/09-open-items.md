@@ -3,12 +3,13 @@
 ## Decisions ❓
 - Official registration date (calendar itself is fixed in `06`).
 - Leseprobe: required content and length (planned: analytical model + methodology).
-- Thresholds in H2, H5 and the agreement criterion (🟡 proposals in `01`), including "large backlog" N ≥ 3 × μT. Fix before the main runs.
-- H4: how the 95% confidence interval of the difference is computed (e.g. bootstrap over runs). Fix before the main runs.
+- Thresholds in H2, H5 and the agreement criterion (🟡 proposals in `01`), including "large backlog" N ≥ 3 × μT. Proposal 🟡 for H2's cells: measured baseline N at end of slowdown (median over seeds) ≥ 3 × μT, not the model's B. Fix before the main runs.
+- H2 and H4: how the 95% confidence interval of the difference is computed (e.g. bootstrap over runs; for H2 with censored times to recovery). Fix before the main runs.
 - Loads for testbed healthy-state runs (proposal 60% and 90%).
 - Phase 2 only (fix at the go decision, end of week 4): breaker threshold and open time; shedding limit L (+ sweep for H3).
 
 ## Decided ✅ (details in `decisions.md` and the linked files)
+- CPU pinning on Fedora (2026-12-01): backend CPU 1, gateway CPU 2, generator CPU 3 (`cpuset` in compose; `taskset -c 3` while the generator runs on the host); core 0 (CPUs 0, 4) left to OS, Docker, SSH. Siblings: 0/4, 1/5, 2/6, 3/7 (`lscpu -e`). OS not confined to core 0; the host CPU log shows interference. Replaces the placeholder `cpus: 1.0`.
 - Backend: 4 workers × 40 ms service time (design μ = 100); measured μ from calibration used everywhere (`01`, `06`).
 - Testbed transport: plain asyncio TCP, JSON lines, a few persistent multiplexed connections per hop (`02`).
 - Testbed machine: old laptop with Fedora (`03`).
@@ -19,15 +20,18 @@
 - Simulator grid: 5 loads (50–90%) × 6 slowdown durations (1–40 s), k = 2, 10 seeds (`03`).
 - Extended testbed runs: at most one repetition per cell (configuration × scenario), the first non-recovering one or one picked at random; priority if time is short: baseline → cells near the recovery boundary → cells where the simulator disagrees. Others labelled "non-recovery, not extended". Core estimate ~6 runs, ~1 h (`03`).
 - Timeouts: one client timeout T; fresh deadline per retry (attempt send time + T); the gateway's wait limit is the remaining attempt deadline (in phase 2 the breaker counts slow calls as failures).
+- 1% random errors in all runs, trigger and healthy-state (`01`).
+- H2 test: 95% CI of the difference in median time to recovery (budget − deadline drop), supports / refutes / inconclusive like H4; replaces "≥ 2 ×" (`01`).
 - Phase 2 hypotheses: H4 adds breaker false trips; H5 adds "pairs with the breaker recover no better than their server-side mechanism alone".
 
 ## To-dos
 - [x] Exposé v2 due **24.11.2026**: update to new framing, answer Prof. Hahn's 3 questions (mechanism verification, data reduction, ResilienceBench), corrected references.
-- [ ] Exposé v3 due **29.11.2026**: one sentence on the simplification to one backend (reason: no interaction without failover; multi-backend effects → discussion / future work).
+- [x] Exposé v3 due **29.11.2026**: one sentence on the simplification to one backend (reason: no interaction without failover; multi-backend effects → discussion / future work). Sent 29.11.
 - [ ] Read `thesis/org/empfehlungen_zu_abschlussarbeiten.pdf` and `anleitung_expose.pdf` (page count, required structure).
 - [x] Confirm with Alte Leipziger that a company-independent topic is fine.
 - [ ] 1–2 day spike on the Mac before registering (also the first check of the single-backend design outside the prototype).
-- [ ] Check old laptop (CPU, cores, RAM, disk, timer test). Fedora installed ✅.
+- [ ] Check old laptop (CPU, cores, RAM, disk, timer test). Fedora installed ✅. Known: i5-8265U, 4 cores / 8 threads, 7.6 GB RAM, kernel 7.3.6, Fedora 45, uv + tests work. Open: disk, timer test.
+- [ ] Fedora setup: install Docker (Fedora 45 not yet in Docker's list: docker-ce repo, else `moby-engine` + `docker-compose`); performance mode via `tuned` + `tuned-ppd` or `cpupower frequency-set -g performance` (`powerprofilesctl` missing).
 - [ ] Verify remaining references (`08-literature.md`).
 - [ ] Optional: check ResilienceBench-Operator.
 

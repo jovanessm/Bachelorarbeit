@@ -52,3 +52,6 @@
 | 2026-11-30 | Data formats (`02`): relative time in logs; load stored as ρ; frozen parameters as schema defaults; scenario_id in YAML, run_id = <env>_<scenario_id> (+ _rerun<n>); protocol statuses ok/error only; CSV per table per run; added late_responses_discarded and in_system |
 | 2026-11-30 | Generator: 4 multiplexed connections; overdue sends catch up (sent late, lag recorded); intended_rate = scheduled sends per second; client_per_second gets send_lag_p99_ms, send_lag_max_ms |
 | 2026-11-30 | Backend: 1% errors answered after normal service time; wasted work = service time of requests finishing after their deadline; trigger via control port; Docker now with placeholder CPU limits |
+| 2026-12-01 | 1% random errors (`error_rate` = 0.01) in all runs, trigger and healthy-state |
+| 2026-12-01 | H2 tested like H4: 95% CI of the difference in median time to recovery (budget − deadline drop, non-recovery censored) above 0 → supports, below → refutes, crossing → inconclusive; replaces "≥ 2 ×" (Exposé v3 states only the direction) |
+| 2026-12-01 | CPU pinning on Fedora: backend CPU 1, gateway CPU 2, generator CPU 3 (one physical core each, no shared hyperthread siblings); core 0 for OS/Docker/SSH; OS not confined (option A), host CPU log shows interference |

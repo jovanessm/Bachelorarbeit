@@ -55,14 +55,12 @@ Status 2026-11-30: implemented, 26 tests pass. Check run in the Linux VM on the 
 - [x] Backend per-second sampler: queue length, N = queue + busy, arrivals, completed, completed after deadline, busy workers, time spent on expired work, trigger on/off.
 - [x] 1% random error responses when `error_rate` > 0.
 - [x] Gateway: forward, stop waiting at the attempt deadline (no timeout response; the client decides timeouts), discard and count late backend responses. Drop already-expired requests on arrival. Per-second counters (received, forwarded, dropped expired; split original / retry).
-- [ ] `docker-compose.yml`: 3 services, `cpus`/`cpuset` per container, raised listen backlog and ulimits (`setup.sh`). Written for gateway + backend with placeholder CPU limits; final limits, pinning and the generator container still open.
+- [ ] `docker-compose.yml`: 3 services, `cpus`/`cpuset` per container, raised listen backlog and ulimits (`setup.sh`). Written for gateway + backend; pinned 2026-12-01 (backend CPU 1, gateway CPU 2, generator CPU 3 via `taskset`); generator container follows in step 4/12.
 - [x] Decided 2026-11-30: error responses come after the normal service time (errors use capacity); `expired_work_s` = service time of requests that finish after their attempt deadline; slowdown started via a control port (JSON command); Docker Compose written now with placeholder CPU limits 🟡, final values after the Fedora check.
 
 **Done when:** a 100 req/s ramp shows capacity ≈ 100 req/s, and N during the slowdown grows at about λ − μ/k.
 
-Status 2026-11-30: backend, gateway, control port, `check_backend.py`, Dockerfile, docker-compose.yml (placeholder CPU limits), setup.sh; 30 tests pass. Check as plain processes: VM capacity 95.5, growth 34.6 vs 32.2 → PASS; macOS native (Jovaness): capacity 98.5, growth 33.8 vs 30.8 → PASS. Still open: Docker run (Mac and Fedora), Fedora run, CPU pinning instead of placeholder limits (Fedora: 4 physical cores, 8 threads).
-
-Status 2026-11-30: backend, gateway, control port, Dockerfile, `docker-compose.yml` (gateway + backend; generator container follows in step 4/12), `runner/setup.sh`, 30 tests pass. Check (`uv run python -m testbed.check_backend --spawn`, plain processes, Linux VM, 8 s steps): capacity 95.5 req/s (design 100, ±5%), backlog growth 34.6/s vs. λ − μ/k = 32.2 with measured μ (±15%) → PASS. Still open: Docker run (not available in the VM), CPU limits and pinning after the Fedora check.
+Status 2026-11-30: backend, gateway, control port, `check_backend.py`, Dockerfile, `docker-compose.yml` (gateway + backend, placeholder CPU limits; generator container follows in step 4/12), `runner/setup.sh`; 30 tests pass. Check (`uv run python -m testbed.check_backend --spawn`, plain processes): Linux VM (8 s steps) capacity 95.5 req/s (design 100, ±5%), backlog growth 34.6/s vs. λ − μ/k = 32.2 with measured μ (±15%) → PASS; macOS native (Jovaness) capacity 98.5, growth 33.8 vs 30.8 → PASS. Still open: Docker run (Mac and Fedora), Fedora run, CPU pinning instead of placeholder limits (Fedora: 4 physical cores, 8 threads).
 
 ## Step 4: Testbed client with retries (1–2 days)
 - [ ] Per attempt: timeout T, retry on timeout / error / rejection, R = 3, backoff 100/200/400 ms with full jitter, fresh deadline per retry.
