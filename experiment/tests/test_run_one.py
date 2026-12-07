@@ -16,6 +16,13 @@ SCENARIO = Scenario(scenario_id="baseline_trigger_rho80_d20_s01", kind="trigger"
                     seed=1, rho=0.8, slowdown_s=20)
 
 
+# The checks below do not depend on how fast the machine is: the operating system may run a task
+# late, but never early. So they test "never before the shared start" and "every component counts
+# from the same zero", not "within x ms of the planned moment" (that failed now and then on busy machines).
+EARLY_S = 0.001  # clock reading granularity; nothing may happen earlier than this before its moment
+MAX_LATE_S = 0.25  # sanity bound only: catches a wrong start (e.g. starting at once), not slowness
+
+
 def test_per_second_log_starts_at_the_shared_moment():
     calls = []
 
@@ -23,38 +30,46 @@ def test_per_second_log_starts_at_the_shared_moment():
         log = PerSecondLog(lambda: calls.append(time.time()) or {})
         at = time.time() + 0.3
         log.start(at=at)
-        await asyncio.sleep(1.45)
+        await asyncio.sleep(1.6)
         log.stop()
         return at
 
     at = asyncio.run(scenario())
-    assert abs(calls[0] - at) < 0.02  # first (discarded) sample = t0 = the shared start
-    assert abs(calls[1] - (at + 1)) < 0.02  # row t = 0 ends one second later
+    t0, end_of_row0 = calls[0], calls[1]  # first (discarded) sample = t0; second ends row t = 0
+    assert at - EARLY_S <= t0 < at + MAX_LATE_S  # waits for the shared start, does not start at once
+    assert end_of_row0 >= t0 + 1 - EARLY_S  # a row is never shorter than one second
 
 
 def test_generator_counts_from_the_shared_start():
-    sent_wall = []
+    sent_wall = {}
 
     async def handle(reader, writer):
         async for line in reader:
             request = decode_request(line)
-            sent_wall.append(request.send_ts)
+            sent_wall[request.id] = request.send_ts  # wall-clock send time in the message
             writer.write(encode(Response(request.id, request.attempt, "ok")))
         writer.close()
+
+    schedule = np.array([0.1, 0.2])
 
     async def scenario():
         server = await asyncio.start_server(handle, "127.0.0.1", 0)
         port = server.sockets[0].getsockname()[1]
         at = time.time() + 0.4
         async with server:
-            log = await run_generator("127.0.0.1", port, np.array([0.1, 0.2]), np.random.default_rng(0),
+            log = await run_generator("127.0.0.1", port, schedule, np.random.default_rng(0),
                                       duration_s=0.3, timeout_s=1.0, backoff_ms=(100, 200, 400), retries=False,
                                       grace_s=0.2, start_at=at)
         return at, log
 
     at, log = asyncio.run(scenario())
-    assert abs(sent_wall[0] - (at + 0.1)) < 0.01 and abs(sent_wall[1] - (at + 0.2)) < 0.01
-    assert abs(log.attempts[0]["send_ts"] - 0.1) < 0.01  # logged relative to the shared start
+    for row in log.attempts:
+        planned_wall = at + schedule[row["request_id"]]
+        wall = sent_wall[row["request_id"]]
+        assert wall >= planned_wall - EARLY_S  # never sent before its moment
+        assert wall < planned_wall + MAX_LATE_S  # counted from the shared start, not from "now"
+        # the logged time is wall-clock time minus the shared start (both read right after each other)
+        assert abs(row["send_ts"] - (wall - at)) < 0.005
 
 
 def test_model_drain_time():
