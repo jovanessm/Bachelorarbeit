@@ -8,7 +8,7 @@ import pandas as pd
 
 from common.protocol import Response, decode_request, encode
 from common.scenario import Scenario
-from runner.run_one import drain_time, model_drain_time, server_env
+from runner.run_one import drain_time, failed_dir, model_drain_time, server_env
 from testbed.control import PerSecondLog
 from testbed.generator import run_generator
 
@@ -73,3 +73,10 @@ def test_drain_time_from_backend_log():
 
 def test_server_env_from_scenario():
     assert server_env(SCENARIO) == {"WORKERS": "4", "SERVICE_MS": "40", "ERROR_RATE": "0.01", "SEED": "1"}
+
+
+def test_failed_dir_never_overwrites(tmp_path):
+    run_dir = tmp_path / "tb_x"
+    assert failed_dir(run_dir).name == "tb_x_failed"
+    (tmp_path / "tb_x_failed").mkdir()
+    assert failed_dir(run_dir).name == "tb_x_failed2"

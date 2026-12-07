@@ -136,7 +136,7 @@ def report(run_dir: Path, scenario: Scenario, summary: dict) -> None:
     threshold = MU_DESIGN * scenario.timeout_s
     drained, model = drain_time(backend, slowdown_end, threshold), model_drain_time(scenario, MU_DESIGN)
     lag = client["send_lag_p99_ms"]
-    print(f"outcome {summary['outcome']} | recovered {summary['recovered']} | ttr_s {summary['ttr_s'] or '-'} | "
+    print(f"outcome {summary['outcome']} | recovered {summary['recovered']} | ttr_s {'-' if summary['ttr_s'] == '' else summary['ttr_s']} | "
           f"amplification {summary['amplification']} | pre-trigger goodput {summary['pre_trigger_goodput']}/s")
     print(f"last 30 s: forwarded {summary['forwarded_last30']}/s (mu {MU_DESIGN}), N trend {summary['n_trend_last30']}/s, "
           f"N min {summary['n_min_last30']} (mu*T {threshold:g})")
@@ -166,7 +166,27 @@ def main() -> int:
     if run_dir.exists():
         raise SystemExit(f"{run_dir} already exists: not overwriting data")
     run_dir.mkdir(parents=True)  # created by this user, so Docker (root) and the client write into the same folder
+    try:
+        execute(args, scenario, run_id, run_dir, base_id)
+    except BaseException:  # also Ctrl-C: keep the data, but free the run_id for a rerun
+        failed = failed_dir(run_dir)
+        run_dir.rename(failed)
+        print(f"run failed: files moved to {failed}/ (not judged); rerun the same command", file=sys.stderr)
+        raise
+    return 0
 
+
+def failed_dir(run_dir: Path) -> Path:
+    """<run_id>_failed, or _failed2, _failed3 … if that already exists."""
+    candidate, n = run_dir.with_name(run_dir.name + "_failed"), 1
+    while candidate.exists():
+        n += 1
+        candidate = run_dir.with_name(f"{run_dir.name}_failed{n}")
+    return candidate
+
+
+def execute(args, scenario: Scenario, run_id: str, run_dir: Path, base_id: str) -> None:
+    """Run, collect, judge. Any error here marks the run as failed (see main)."""
     procs = start_servers(scenario, args.spawn)
     try:
         log, start_at, duration_s = asyncio.run(run(scenario, run_id))
@@ -194,7 +214,6 @@ def main() -> int:
         write_per_run([final], base_dir / "per_run.csv")
         print(f"== {base_id} with extended result: {final['outcome']}")
     print(f"files: {run_dir}/")
-    return 0
 
 
 if __name__ == "__main__":

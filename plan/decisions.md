@@ -59,3 +59,4 @@
 | 2026-12-01 | Step 5 analysis: sliding 5 s recovery windows inside the 120 s (last start +115 s); amplification per original from trigger to end of observation; stuck criteria over the last 30 s; optional extended result, else "not extended"; leftover case = unexplained; per_run.csv fields as in `11`; plot with 90% and μT lines |
 | 2026-12-01 | Analysis rejects invalid runs (error, rerun): per-second table missing a second of the last 30 s, or pre-trigger goodput 0 |
 | 2026-12-01 | Step 6: minimal run_one.py now; one shared wall-clock start for all components (start command gets `at`); fresh servers per run; Fedora Docker pinned; 80 req/s with design μ; seeds 1–3; baseline extended runs (observe 600 s, `_ext`); drain time reported, not pass/fail |
+| 2026-12-07 | run_one: a failed or invalid run keeps its data under `<run_id>_failed` (then _failed2 …) and is not judged; `trigger_on` = end-of-second snapshot, not used by the analysis |
