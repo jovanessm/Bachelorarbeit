@@ -1,0 +1,183 @@
+"""Step 7: simulator engine, client retry logic, backend sanity checks, determinism."""
+
+import numpy as np
+import pytest
+
+from analysis.per_run import OUTCOMES, summarize_run
+from common.logs import TABLES, read_table
+from common.scenario import Scenario, make_scenario_id
+from simulator.client import Client
+from simulator.engine import NORMAL, SAMPLE, Engine
+from simulator.run import DESIGN_MU, simulate, write_run
+
+
+def scenario(config="baseline", kind="trigger", rho=0.8, slowdown_s=20, seed=1, **extra) -> Scenario:
+    sid = make_scenario_id(config, kind, rho, slowdown_s, seed)
+    return Scenario(scenario_id=sid, kind=kind, config=config, seed=seed, rho=rho, slowdown_s=slowdown_s, **extra)
+
+
+# --- engine -----------------------------------------------------------------------------------
+
+def test_engine_runs_events_in_time_order_with_samplers_first_and_stops_before_until():
+    engine, seen = Engine(), []
+    engine.at(2.0, seen.append, "b")
+    engine.at(1.0, seen.append, "a")
+    engine.at(2.0, seen.append, "c")
+    engine.at(2.0, seen.append, "sample", priority=SAMPLE)
+    engine.at(3.0, seen.append, "late")
+    engine.run(until=3.0)
+    assert seen == ["a", "sample", "b", "c"]
+    assert engine.now == 3.0
+    with pytest.raises(ValueError):
+        engine.at(1.0, seen.append, "past", priority=NORMAL)
+
+
+# --- client retry logic (step 4 rules), against a stub gateway ---------------------------------
+
+def run_client(status, delay=0.01, config="baseline", originals=200, until=200):
+    """Originals at t = 0, 0.5, 1, ...; the stub answers each attempt with status after delay
+    (status None: never answers)."""
+    engine = Engine()
+    client = Client(engine, scenario(config=config), "sim_test", np.random.default_rng(1),
+                    np.random.default_rng(2), rate=1.0, window_end=until, seconds=until)
+
+    def send_to(request):
+        if status is not None:
+            engine.at(engine.now + delay, client.on_response, request, status)
+
+    client.send_to = send_to
+    for i in range(originals):
+        engine.at(0.5 * i, client.send_original)
+    engine.run(until=until)
+    client.finish()
+    by_request = {}
+    for row in client.attempts:
+        by_request.setdefault(row["request_id"], []).append(row)
+    return client, by_request
+
+
+def check_retry_chain(rows, backoff=(0.1, 0.2, 0.4)):
+    assert [r["attempt"] for r in rows] == [0, 1, 2, 3]  # never more than R + 1 = 4 attempts
+    for prev, nxt in zip(rows, rows[1:]):
+        wait = nxt["send_ts"] - prev["end_ts"]  # backoff starts at the moment of failure
+        assert 0 <= wait <= backoff[prev["attempt"]]
+    for r in rows:
+        assert r["deadline_ts"] == pytest.approx(r["send_ts"] + 1.0)  # fresh deadline per attempt
+
+
+def test_errors_are_retried_up_to_R_with_full_jitter_backoff():
+    client, by_request = run_client("error")
+    waits = {a: [] for a in range(3)}
+    for rows in by_request.values():
+        check_retry_chain(rows)
+        assert all(r["outcome"] == "error" for r in rows)
+        for prev, nxt in zip(rows, rows[1:]):
+            waits[prev["attempt"]].append(nxt["send_ts"] - prev["end_ts"])
+    for a, upper in enumerate((0.1, 0.2, 0.4)):  # jitter spreads over the whole range
+        assert min(waits[a]) < 0.1 * upper and max(waits[a]) > 0.9 * upper
+    assert sum(client.counts["retries_scheduled"]) == 3 * len(by_request)
+
+
+def test_timeouts_are_retried_and_logged_at_the_deadline():
+    _, by_request = run_client(None)
+    for rows in by_request.values():
+        check_retry_chain(rows)
+        for r in rows:
+            assert (r["outcome"], r["end_ts"], r["latency_ms"]) == ("timeout", r["deadline_ts"], 1000.0)
+
+
+def test_late_response_counts_as_timeout():
+    _, by_request = run_client("ok", delay=1.2)
+    for rows in by_request.values():
+        check_retry_chain(rows)
+        assert all(r["outcome"] == "timeout" for r in rows)
+
+
+def test_ok_is_not_retried():
+    _, by_request = run_client("ok", delay=0.05)
+    for rows in by_request.values():
+        assert len(rows) == 1
+        assert rows[0]["outcome"] == "ok" and rows[0]["latency_ms"] == pytest.approx(50)
+
+
+def test_no_retry_config_never_retries():
+    client, by_request = run_client("error", config="no_retry")
+    assert all(len(rows) == 1 for rows in by_request.values())
+    assert sum(client.counts["retries_scheduled"]) == 0
+    _, by_request = run_client(None, config="no_retry")
+    assert all(len(rows) == 1 and rows[0]["outcome"] == "timeout" for rows in by_request.values())
+
+
+def test_attempts_open_at_the_end_are_written_as_timeout():
+    _, by_request = run_client(None, originals=1, until=1)  # sent at 0, deadline 1.0 = run end
+    assert [(r["outcome"], r["end_ts"]) for r in by_request[0]] == [("timeout", 1.0)]
+
+
+# --- whole simulation ---------------------------------------------------------------------------
+
+def column(rows, name):
+    return np.array([float(r[name]) for r in rows])
+
+
+def test_low_load_keeps_n_small():
+    # M/D/4 at rho = 0.5: about 2 requests in service plus ~0.1 waiting (tolerance fixed beforehand)
+    tables = simulate(scenario(kind="healthy", rho=0.5, slowdown_s=None), "sim_test")
+    n = column(tables["backend_per_second"], "in_system")[30:150]
+    assert 1.7 <= n.mean() <= 2.5
+    assert not any(r["outcome"] == "timeout" for r in tables["client_attempts"])
+
+
+def test_backlog_growth_during_slowdown():
+    # no retries: N grows at lambda - mu/k = 80 - 50 = 30/s, so B ≈ 600 after 20 s (±10%, fixed beforehand)
+    ends = []
+    for seed in range(1, 6):
+        tables = simulate(scenario(config="no_retry", seed=seed), "sim_test")
+        ends.append(tables["backend_per_second"][49]["in_system"])  # state at t = 50 = end of the slowdown
+    assert 540 <= np.mean(ends) <= 660
+
+
+def test_tables_cover_every_second_and_agree_with_each_other():
+    s = scenario(slowdown_s=5, observe_s=30)
+    tables = simulate(s, "sim_test")
+    end = 30 + 5 + 30 + 5
+    for name in ("client_per_second", "gateway_per_second", "backend_per_second"):
+        assert [r["t"] for r in tables[name]] == list(range(end))
+    client, gateway, backend = (tables[n] for n in ("client_per_second", "gateway_per_second", "backend_per_second"))
+    sent = column(client, "attempts_original") + column(client, "attempts_retry")
+    received = column(gateway, "received_original") + column(gateway, "received_retry")
+    forwarded = column(gateway, "forwarded_original") + column(gateway, "forwarded_retry")
+    assert (sent == received).all() and (received == forwarded).all()  # no transit delay, nothing expired
+    assert (forwarded == column(backend, "arrivals")).all()
+    n = np.cumsum(column(backend, "arrivals")) - np.cumsum(column(backend, "completed"))
+    assert (n == column(backend, "in_system")).all()  # N = arrivals - completed (errors included)
+    assert (column(client, "intended_rate") == column(client, "actual_rate")).all()
+    assert len(tables["client_attempts"]) == sent.sum()
+
+
+def test_same_seed_same_tables_other_seed_differs(tmp_path):
+    def files(seed, name):
+        write_run(tmp_path / name, simulate(scenario(seed=seed, slowdown_s=5, observe_s=30), "sim_x"),
+                  {k: "x" for k in ("run_id", "scenario", "config", "seed", "machine", "calibration_version",
+                                    "git_commit", "started_at")})
+        return {t: (tmp_path / name / f"{t}.csv").read_bytes() for t in TABLES if t != "host_per_second"}
+
+    first = files(1, "a")
+    assert first == files(1, "b")
+    assert first != files(2, "c")
+
+
+def test_step5_analysis_runs_unchanged_on_simulator_output(tmp_path):
+    s = scenario(config="no_retry", slowdown_s=5, observe_s=30)
+    write_run(tmp_path / "run", simulate(s, "sim_test"),
+              {k: "x" for k in ("run_id", "scenario", "config", "seed", "machine", "calibration_version",
+                                "git_commit", "started_at")})
+    for table in TABLES:
+        if table != "host_per_second":
+            read_table(tmp_path / "run", table)  # header check
+    summary = summarize_run(tmp_path / "run", "sim_test", s, DESIGN_MU)
+    assert summary["outcome"] in OUTCOMES
+
+
+def test_mechanism_configs_are_not_implemented_yet():
+    with pytest.raises(ValueError):
+        simulate(scenario(config="budget"), "sim_test")
