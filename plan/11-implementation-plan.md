@@ -109,7 +109,7 @@ Result 2026-12-07 (Fedora laptop, Docker pinned, commit b4e2712, clean): baselin
 **Done when:** the step-6 scenarios give the same outcome classes as the testbed, and the analysis code from step 5 runs unchanged on simulator output. → **Week-2 checkpoint passed.**
 
 ## Step 8: Analytical model script (½–1 day)
-- [ ] `analysis/model.py`: for each cell compute B, D*, t_s, t_r, A_stuck, stuck/recovers, drain times (no retry, budget) from `04`.
+- [ ] `analysis/model.py`: for each cell compute B, D*, t_s, t_r, A_stuck, stuck/recovers, drain times (no retry, budget) from `04` (A3′ since 2026-12-07: B per configuration, D* numerically).
 - [ ] Writes `model_predictions.csv`. Commit it before main runs (prediction fixed beforehand).
 
 **Done when:** values match the tables in `04` (unit test on ρ = 0.6–0.9).

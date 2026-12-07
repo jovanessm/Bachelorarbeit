@@ -8,12 +8,14 @@ One backend behind the gateway; it gets the slowdown. An open circuit breaker re
 |---|---|---|
 | A1 | Fluid model: average rates, no randomness (Poisson arrivals and jitter averaged out) | all |
 | A2 | FIFO queue, fixed service time S (kS during the slowdown), c identical workers | N*, t_resp, drop rule |
-| A3 | No retries during the slowdown (backlog built by fresh arrivals only) | B, D*, drain times |
+| A3′ | Retry rounds during the slowdown (replaces A3, 2026-12-07): every request arriving after t_s times out on every attempt; retry round j (j = 1 … R) arrives from τ_j = t_s + Σᵢ₌₁ʲ (T + ½·backoffᵢ) at λ per second (budget: all retries together capped at b·λ) | B, D*, drain times |
 | A4 | Backoff ignored (shifts timing, not the steady-state attempt rate) | A_stuck, stuck condition |
 | A5 | Retry budget at steady state (initial tokens and bucket capacity ignored) | budget bound, t_budget |
 | A6 | Healthy-state errors (1%) ignored | all |
 
-The comparison with the simulator measures how much these assumptions matter. Known direction: A3 makes D* optimistic (t_r < D* at every load).
+The comparison with the simulator measures how much these assumptions matter.
+
+**A3 replaced by A3′ (2026-12-07, post hoc).** The original A3 (no retries during the slowdown, backlog from fresh arrivals only) underestimated the backlog about 7× in the step 6 spike (80% load, D = 20 s: B = 600 vs. ≈ 4,450 in testbed and simulator), because retries start during the slowdown at t_r < D*. A3′ was derived after seeing that cell and is fixed before the simulator grid runs: the 80% / 20 s cell is not evidence for it, the other grid cells are. With A3′ the model's B is no longer a lower bound in general; its error is measured by the comparison. Thesis: mention the A3 result in one sentence ("ignoring retries during the slowdown underestimates the backlog about 7×") to motivate A3′.
 
 ## Variables and formulas ✅
 
@@ -44,13 +46,15 @@ Threshold (requests in system), always with the capacity of the current phase:
 $$N^{*} = \mu T \;(\text{normal: } 100), \qquad N^{*}_{\text{slow}} = \frac{\mu}{k}\,T \;(\text{slowdown: } 50)$$
 Counting only waiting requests (Q = N − c) gives μT − c = 96 and μT/k − c = 46. The model uses N.
 
-Backlog at the end of the slowdown:
-$$B = \left(\lambda - \frac{\mu}{k}\right) D$$
-Starting from an almost empty system (≈ ρc in service, ignored); valid for ρ > 1/k, otherwise B ≈ 0.
+Backlog at the end of the slowdown (A3′), per configuration; starting from an almost empty system (≈ ρc in service, ignored); valid for ρ > 1/k, otherwise B ≈ 0:
+$$B_{\text{no-retry}} = \left(\lambda - \frac{\mu}{k}\right) D$$
+$$B_{\text{baseline}} = \left(\lambda - \frac{\mu}{k}\right) D + \lambda \sum_{j=1}^{R} \max(0,\ D - \tau_j), \qquad \tau_j = t_s + \sum_{i=1}^{j}\left(T + \tfrac{1}{2}\,\text{backoff}_i\right)$$
+$$B_{\text{budget}} = \left(\lambda - \frac{\mu}{k}\right) D + b\,\lambda\,\max(0,\ D - \tau_1)$$
+Retry round j adds another λ per second from τ_j on (mean backoff = half the backoff limit, full jitter). With the retry budget, all retries together are capped at b·λ (A5: initial tokens ignored). Deadline drop and the pair: no backlog formula (only "recovers", see step 8). Without retries the first formula is exact (A3′ does not apply).
 
-Critical slowdown duration (≈ under A1–A3; an upper bound because of A3):
-$$D^{*} = \frac{\mu T}{\lambda - \mu/k} = \frac{T}{\rho - 1/k}$$
-Applies only for 1/k < ρ < 1. For ρ ≤ 1/k no backlog builds during the slowdown (D* = ∞: the trigger alone never overloads); for ρ ≥ 1 the backend is overloaded without any trigger. The same region applies to t_s and t_r.
+Critical slowdown duration: the shortest D with B(D) ≥ μT, per configuration. B grows piecewise linearly (faster after each τ_j), so D* is computed numerically by the model script. Without retries it reduces to the closed form
+$$D^{*}_{\text{no-retry}} = \frac{\mu T}{\lambda - \mu/k} = \frac{T}{\rho - 1/k}$$
+(the former D* under A3, now only for the no-retry control). Applies only for 1/k < ρ < 1. For ρ ≤ 1/k no backlog builds during the slowdown (D* = ∞: the trigger alone never overloads); for ρ ≥ 1 the backend is overloaded without any trigger. The same region applies to t_s and t_r.
 
 From when retries during the slowdown add load (first timeouts at t_s, their retries arrive about T later):
 $$t_r \approx t_s + T, \qquad t_s = \frac{\mu T/k}{\lambda - \mu/k} = \frac{T}{k\rho - 1}$$
@@ -103,20 +107,21 @@ Vulnerable zone: λ < μ < λ(1 + R). Induction on P(t): N(t) > μT shows the st
 
 ## Simple quantitative predictions
 - Threshold: N* = μT = 100 (prototype: 100; waiting-only 96).
-- Critical slowdown duration (how long until the backlog passes the threshold; μ cancels, hardware-independent), upper bound, plus when retries during the slowdown start to matter, with k = 2 ✅, T = 1 s:
+- Critical slowdown duration D* (shortest slowdown whose backlog reaches μT; μ cancels, hardware-independent) under A3′, with k = 2 ✅, T = 1 s, backoff 100/200/400 ms:
 
-  | ρ | Retries start t_r | D* |
-  |---|---|---|
-  | 0.6 | 6 s | 10 s |
-  | 0.7 | 3.5 s | 5 s |
-  | 0.8 | 2.7 s | 3.3 s |
-  | 0.9 | 2.25 s | 2.5 s |
+  | ρ | t_s | t_r | τ₁, τ₂, τ₃ | D* no-retry (= former A3 value) | D* baseline | D* budget |
+  |---|---|---|---|---|---|---|
+  | 0.6 | 5 s | 6 s | 6.05, 7.15, 8.35 s | 10 s | 6.6 s | 7.9 s |
+  | 0.7 | 2.5 s | 3.5 s | 3.55, 4.65, 5.85 s | 5 s | 3.9 s | 4.4 s |
+  | 0.8 | 1.67 s | 2.67 s | 2.72, 3.82, 5.02 s | 3.3 s | 2.9 s | 3.1 s |
+  | 0.9 | 1.25 s | 2.25 s | 2.3, 3.4, 4.6 s | 2.5 s | 2.4 s | 2.4 s |
 
-  ρ ≤ 1/k = 0.5 → never (outside the applicable region 1/k < ρ < 1). t_r < D* at every load, so the real boundary lies somewhat below D*.
-- Drain time without retries: backlog B = (λ − μ/k)·D; time until N < μT is (B − μT) / (μ − λ).
+  ρ ≤ 1/k = 0.5 → never (outside the applicable region 1/k < ρ < 1).
+- Backlog at 80% load, D = 20 s: no-retry 600, budget ≈ 877, baseline ≈ 4,476 (step 6 measured ≈ 4,450 for the baseline; not evidence, see A3′).
+- Drain time without retries: backlog B_no-retry = (λ − μ/k)·D; time until N < μT is (B − μT) / (μ − λ).
   Prototype check: B = 600, (600 − 100)/20 = **25 s** predicted vs. **24–33 s** simulated.
-- Retry budget rule ✅: given B > μT, recovery in the fluid model iff b < 1/ρ − 1 (80% load → b < 25%; 90% → b < ~11%). Chosen b = 20% ✅ → drainage expected below ρ ≈ 0.83; at 90% the model predicts non-recovery, but close to the boundary, so it is tested, not assumed (gives H5 its test cell); b = 10% would satisfy the condition in the whole grid. Drain time (B − μT) / (μ − λ(1 + b)).
+- Retry budget rule ✅: given B > μT, recovery in the fluid model iff b < 1/ρ − 1 (80% load → b < 25%; 90% → b < ~11%). Chosen b = 20% ✅ → drainage expected below ρ ≈ 0.83; at 90% the model predicts non-recovery, but close to the boundary, so it is tested, not assumed (gives H5 its test cell); b = 10% would satisfy the condition in the whole grid. Drain time (B_budget − μT) / (μ − λ(1 + b)).
 - Outputs of the model: stuck/recovers (binary) plus quantities: threshold, D*, backlog, attempt rate when stuck, drain/recovery time, parameter limits.
-- Prototype comparison ✅: direction right everywhere checked; model is consistently slightly optimistic (tips a bit earlier, recovers a bit slower than predicted), likely because retries during the slowdown (from t_r on, before D* at every load) and randomness are ignored. Backoff is ignored on purpose (changes timing, not the steady-state attempt rate).
+- Prototype comparison ✅: direction right everywhere checked; model is consistently slightly optimistic (tips a bit earlier, recovers a bit slower than predicted), likely because retries during the slowdown (from t_r on, before D* at every load) and randomness are ignored. Step 6 (2026-12-07) confirmed the cause: retries during the slowdown multiply the backlog (A3 → A3′). Backoff is ignored on purpose (changes timing, not the steady-state attempt rate).
 - Predictions are approximations under A1–A6, computed for every grid cell by a script and fixed before the main runs. Shown as: boundary heatmap with D* line, agreement table (model vs. observed outcome), predicted vs. observed time-to-recovery scatter.
 - No full stochastic queueing theory (out of scope).

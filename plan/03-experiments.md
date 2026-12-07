@@ -81,7 +81,7 @@ per request → per second → **per run summary** → **per cell** (config × l
 | Quantity | Model | Simulator | Testbed |
 |---|---|---|---|
 | Stuck or recovers | ✅ | ✅ | ✅ |
-| Recovery boundary (D*) | ⚠️ approximate (A1–A6, upper bound) | ✅ all grid cells | ⚠️ only at 3 scenarios |
+| Recovery boundary (D*) | ⚠️ approximate (A1–A6, with A3′ since 2026-12-07) | ✅ all grid cells | ⚠️ only at 3 scenarios |
 | Backlog at end of slowdown | ✅ | ✅ | ✅ |
 | Attempt rate when stuck | ✅ | ✅ | ✅ |
 | Time to recovery | ✅ rough estimate | ✅ | ✅ |
