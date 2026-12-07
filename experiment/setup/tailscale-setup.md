@@ -39,4 +39,4 @@ tmux new -s runs        # new session    | tmux attach -t runs   # back to it
 6. `ssh` asks for a password again → rerun `ssh-copy-id`.
 
 ## During measurements
-Keep the SSH session idle or closed. Start long runs inside tmux.
+Keep the SSH session idle or closed. Start long runs inside tmux (`tmux.md`); how to run measurements: `run-measurements.md`.
