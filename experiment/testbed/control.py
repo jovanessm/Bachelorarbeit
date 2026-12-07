@@ -6,6 +6,7 @@ Control commands are JSON lines, e.g. {"cmd": "start"} or
 
 import asyncio
 import json
+import time
 from collections.abc import Callable
 
 
@@ -21,18 +22,21 @@ class PerSecondLog:
         self.rows: list[dict] = []
         self._task: asyncio.Task | None = None
 
-    def start(self) -> None:
+    def start(self, at: float | None = None) -> None:
+        """Start sampling now, or at wall-clock time `at` (the shared start of a run)."""
         self.stop()
         self.rows = []
-        self._task = asyncio.create_task(self._run())
+        self._task = asyncio.create_task(self._run(at))
 
     def stop(self) -> None:
         if self._task:
             self._task.cancel()
             self._task = None
 
-    async def _run(self) -> None:
+    async def _run(self, at: float | None) -> None:
         loop = asyncio.get_running_loop()
+        if at is not None:
+            await asyncio.sleep(max(0.0, at - time.time()))
         t0 = loop.time()
         self.sample()  # discard counts from before the start
         t = 0

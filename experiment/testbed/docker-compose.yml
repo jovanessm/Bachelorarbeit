@@ -26,10 +26,10 @@ services:
       HOST: 0.0.0.0
       PORT: "9100"
       CONTROL_PORT: "9101"
-      WORKERS: "4"
-      SERVICE_MS: "40"
-      ERROR_RATE: "0.01"
-      SEED: "0"
+      WORKERS: "${WORKERS:-4}"  # set per run by runner/run_one.py from the scenario
+      SERVICE_MS: "${SERVICE_MS:-40}"
+      ERROR_RATE: "${ERROR_RATE:-0.01}"
+      SEED: "${SEED:-0}"
       DATA_DIR: /data
     ports:
       - "9101:9101"

@@ -52,6 +52,7 @@ async def run_generator(
     retries: bool,
     grace_s: float,
     connections: int = 4,
+    start_at: float | None = None,
 ) -> ClientLog:
     """Open-loop client: originals on the Poisson schedule, each attempt with its own deadline.
 
@@ -59,7 +60,8 @@ async def run_generator(
     is ignored) or an error response. After a failure, attempt k waits a random time in
     [0, backoff_ms[k]] (full jitter) and is retried, at most len(backoff_ms) times.
     Originals stop at duration_s; scheduled retries may still go out during the grace
-    period; attempts still open at the end are recorded as timeouts.
+    period; attempts still open at the end are recorded as timeouts. With start_at
+    (wall clock), time 0 is that shared run start instead of now + 0.1 s.
     """
     loop = asyncio.get_running_loop()
     streams = [await asyncio.open_connection(host, port) for _ in range(connections)]
@@ -68,7 +70,10 @@ async def run_generator(
     open_attempts: dict[tuple[int, int], tuple[dict, asyncio.TimerHandle]] = {}
     sends = 0
     closed = False
-    start = loop.time() + 0.1  # short head start so the first send is not already late
+    if start_at is None:
+        start = loop.time() + 0.1  # short head start so the first send is not already late
+    else:
+        start = loop.time() + (start_at - time.time())  # same moment as the servers' t = 0
 
     def now() -> float:
         return loop.time() - start

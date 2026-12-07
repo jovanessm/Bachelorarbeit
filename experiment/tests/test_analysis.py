@@ -173,3 +173,14 @@ def test_zero_pre_trigger_goodput_is_an_error(tmp_path):
 def test_empty_client_log_is_an_error(tmp_path):
     with pytest.raises(ValueError, match="pre-trigger goodput is 0"):
         summary(tmp_path, goodput=lambda t: 0, failed=lambda t: 0, forwarded=lambda t: 0, n=lambda t: 0)
+
+
+def test_empty_cells_in_per_second_tables(tmp_path):
+    # real client logs have no send lag in the grace seconds (no new sends): plot and summary must still work
+    make_run(tmp_path, **stuck())
+    client = pd.read_csv(tmp_path / "client_per_second.csv")
+    client.loc[client["t"] >= 170, ["send_lag_p99_ms", "send_lag_max_ms"]] = None
+    client.to_csv(tmp_path / "client_per_second.csv", index=False)
+    assert client["send_lag_p99_ms"].isna().sum() == 5
+    s = summarize_run(tmp_path, "tb_test", SCENARIO, MU)
+    assert plot_run(tmp_path, SCENARIO, s, MU).exists()
