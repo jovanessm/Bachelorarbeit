@@ -45,6 +45,9 @@ Progress: `grep "^==" data/step6.log`. Summary afterwards:
 grep -E "^==|outcome|last 30 s|drain|day-1" data/step6.log
 ```
 
+## Copy results to the Mac
+See `rsync.md`.
+
 ## If a run fails or is interrupted
 Its folder is renamed to `data/<run_id>_failed/` (data kept, not judged). Rerun the same command.
 An existing `data/<run_id>/` is never overwritten.
