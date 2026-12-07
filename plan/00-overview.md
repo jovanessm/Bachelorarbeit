@@ -17,6 +17,6 @@ Practitioners know several countermeasures, but nobody says **which one to use w
 
 ## Status (2026-12-01)
 - Exposé v3 sent 29.11.2026 (`expose/v3`). Known differences to the plan: its risk paragraph still says "week 2 / week 4" (plan now uses phases, `06`); its recovery rule predates the 30.11 change (5 s mean, `01`).
-- Implementation (`11`): steps 0–4 done (steps 2–3 PASS on Mac and Fedora, plain and in Docker, pinned; step 4 PASS in the Linux VM and on Fedora; step 5 analysis code with unit tests). Next: step 6 (testbed spike).
+- Implementation (`11`): steps 0–4 done (steps 2–3 PASS on Mac and Fedora, plain and in Docker, pinned; step 4 PASS in the Linux VM and on Fedora; step 5 analysis; step 6 PASS on Fedora: baseline stuck 3/3, no-retry recovered 3/3). Step 7 simulator built (independent agent), same classes 6/6. Next: week-2 checkpoint, then step 8.
 - Machines: Mac (development, pilots), Apple Silicon, 10 cores. Fedora laptop (main runs): Intel i5-8265U, 4 physical cores / 8 threads, 7.6 GB RAM, kernel 7.3.6, Fedora 45, Docker 29.10.1, Compose v5.8.1, performance governor via `cpupower` (not persistent across reboots); reached from the Mac via Tailscale SSH (`tailscale-setup.md`).
 - Simulator feasibility prototype exists (not thesis code): baseline gets stuck, no-retry control recovers.

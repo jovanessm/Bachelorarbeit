@@ -1,12 +1,12 @@
 # rsync: copy run results from the Fedora laptop to the Mac
 
-Run on the **Mac** (not inside the SSH session), from `~/Bachelorarbeit/experiment`.
+Run on the **Mac** (not inside the SSH session), from any folder: both paths are absolute.
 `<user>` and `<fedora-ip>`: see `tailscale-setup.md`.
 
 ## Copy testbed results
 ```bash
 rsync -av --include="tb_*/***" --include="*.log" --exclude="*" \
-  "<user>@<fedora-ip>:~/Bachelorarbeit/experiment/data/" data/
+  "<user>@<fedora-ip>:~/Bachelorarbeit/experiment/data/" ~/Bachelorarbeit/experiment/data/
 ```
 - Takes the testbed run folders (`tb_*`) and log files (`step6.log`, `vmstat_*.log`), nothing else.
   The simulator's `sim_*` folders on the Mac are not touched.
@@ -17,7 +17,7 @@ rsync -av --include="tb_*/***" --include="*.log" --exclude="*" \
 Add `-n` to see what would be copied without copying:
 ```bash
 rsync -avn --include="tb_*/***" --include="*.log" --exclude="*" \
-  "<user>@<fedora-ip>:~/Bachelorarbeit/experiment/data/" data/
+  "<user>@<fedora-ip>:~/Bachelorarbeit/experiment/data/" ~/Bachelorarbeit/experiment/data/
 ```
 
 ## Flags
