@@ -98,7 +98,7 @@ Status 2026-12-01: code done: `runner/run_one.py` (fresh servers, shared start v
 
 Result 2026-12-07 (Fedora laptop, Docker pinned, commit b4e2712, clean): baseline metastability_consistent in 3/3 (amplification 3.97, forwarded 317–327/s vs μ = 100, N at end of slowdown 4,441–4,524, still stuck after 10 min with N ≈ 131,000–139,000); no-retry control recovered in 3/3 (TTR 28–32 s; drain to N < μT 27–31 s vs model 25 s with design μ, ≈ 30 s with measured μ = 97.5). Day-1: N and gateway in-flight reached ~139,000 and ~380 with no connection errors (no hidden queue limit); stale work processed (13,000 completed after deadline per baseline run); host CPU busy mean 1.7%, max 18%; generator lag p99 over each run 1.8–2.7 ms, at most 1 second per run with per-second p99 > 5 ms. Container limits check (ulimit, somaxconn) not reported yet.
 
-## Step 7: Simulator baseline (2–3 days)
+## Step 7: Simulator baseline (2–3 days) ✅ 2026-12-07
 - [x] `simulator/engine.py`: `heapq` event loop, simulated clock, seeded RNG streams (arrivals, service, jitter, errors separate).
 - [x] Modules: client (same retry logic, written again), gateway (forward, expired drop, deadline timeout), backend (FIFO, c workers, fixed service time ×k during slowdown, stale work).
 - [x] Reads the same scenario YAML, writes the same CSV tables and metadata.
@@ -108,11 +108,17 @@ Result 2026-12-07 (Fedora laptop, Docker pinned, commit b4e2712, clean): baselin
 
 **Done when:** the step-6 scenarios give the same outcome classes as the testbed, and the analysis code from step 5 runs unchanged on simulator output. → **Week-2 checkpoint passed.**
 
+Result 2026-12-07 (simulator in the Linux VM on the Mac, design μ = 100; rerun at commit cb8aacb gives byte-identical CSV tables): outcome classes agree with the testbed (Fedora, b4e2712) in 6/6 runs, step 5 analysis unchanged; 53 simulator/analysis/common tests pass. Baseline metastability_consistent 3/3 (testbed 3/3): amplification 3.96–3.97 (3.97), forwarded 317–327/s (317–327), N at end of slowdown 4,396–4,494 (4,441–4,524, testbed ≈ 0.9% higher), still stuck after 10 min with N ≈ 136,000–137,000 (131,000–139,000). No-retry control recovered 3/3 (3/3): TTR 23–28 s (28–32 s, testbed ≈ 4.7 s longer), drain to N < μT 23–28 s (27–31 s, ≈ 3.3 s longer), N at end of slowdown 588–598 (604–612, ≈ 2.6% higher). Seeds are not paired (separate random streams), so only ranges and means are compared. Likely cause of the slower testbed drain: measured μ ≈ 97.5 vs. design μ = 100 in the simulator (drain rate μ − λ 17.5 vs. 20 → ≈ 1.14× longer, predicts ≈ 28.9 s vs. 28.7 s measured); not tested, simulator not tuned; recheck after calibration (step 11). In the simulator TTR equals the drain time, in the testbed TTR is 1–2 s longer than the drain time (not explained yet).
+
 ## Step 8: Analytical model script (½–1 day)
-- [ ] `analysis/model.py`: for each cell compute B, D*, t_s, t_r, A_stuck, stuck/recovers, drain times (no retry, budget) from `04` (A3′ since 2026-12-07: B per configuration, D* numerically).
-- [ ] Writes `model_predictions.csv`. Commit it before main runs (prediction fixed beforehand).
+- [x] `analysis/model.py`: for each cell compute B, D*, t_s, t_r, A_stuck, stuck/recovers, drain times (no retry, budget) from `04` (A3′ since 2026-12-07: B per configuration, D* numerically).
+- [ ] Writes `model_predictions.csv` into `experiment/results/` (tracked in Git; `data/` is ignored). Commit it before main runs (prediction fixed beforehand).
+
+- [x] Decided 2026-12-07: deadline drop and the pair get only "recovers" (no backlog, D*, times; no formula in `04`); μ is an input (design 100 now, the calibrated μ before the main runs; that file is the one committed); 150 cells = 5 configurations × 5 loads × 6 durations (no seeds); stuck rules from `04`: baseline B > μT and λ(1+R) > μ, budget B > μT and λ(1+b) > μ, no-retry never (ρ < 1); outside 1/k < ρ < 1: B = 0, stuck = no, D*, t_s, t_r empty; drain 0 if B ≤ μT, empty if stuck; columns config, rho, slowdown_s, mu, lambda, B, D_star, t_s, t_r, attempts_stuck, stuck, drain_s (attempts_stuck = attempt rate when stuck for that configuration: λ(1 + R) baseline, λ(1 + b) budget, λ no-retry; renamed from A_stuck 2026-12-07); outside 1/k < ρ < 1 also attempts_stuck empty; committed file in `experiment/results/`.
 
 **Done when:** values match the tables in `04` (unit test on ρ = 0.6–0.9).
+
+Status 2026-12-07: `analysis/model.py` (`--mu`, `--out`), `tests/test_model.py` (14 tests: `04` table for ρ = 0.6–0.9, backlog at 80%/20 s, drain 25 s, stuck rules, range, μ as input); 94 tests pass. The test caught a rounding error in the `04` table (budget D* at ρ = 0.6: 7.845 s → 7.8, not 7.9; corrected). Grid with design μ = 100 in `data/model_predictions_mu100.csv` (not committed): baseline stuck from D = 5 s at ρ ≥ 0.7 and from D = 10 s at ρ = 0.6; budget stuck only at ρ = 0.9; budget drains slowly at ρ = 0.8 (22 s at D = 5 s up to 424 s at D = 40 s, i.e. beyond the 120 s window from D = 20 s). Open: rerun with the calibrated μ (step 11) into `experiment/results/model_predictions.csv` and commit it before the main runs.
 
 ## Step 9: Retry budget (1–2 days, simulator then testbed)
 - [ ] Token bucket in the client: +b per original, −1 per retry, cap C = 10, starts full. Denied retry = request fails.
