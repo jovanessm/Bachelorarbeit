@@ -3,6 +3,16 @@
 Connect via SSH (`tailscale-setup.md`) and start anything longer than a few minutes inside tmux (`tmux.md`).
 All commands run in `~/Bachelorarbeit/experiment`.
 
+## Once per machine (Fedora laptop)
+```bash
+sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target   # never sleep during runs
+echo "blacklist nouveau" | sudo tee /etc/modprobe.d/blacklist-nouveau.conf          # NVIDIA driver crashed at every start
+sudo grubby --update-kernel=ALL --args="rd.driver.blacklist=nouveau modprobe.blacklist=nouveau"
+sudo dracut --force
+sudo timedatectl set-local-rtc 0                                                      # hardware clock in UTC
+```
+Check after a start: `systemctl is-enabled suspend.target` → masked; `journalctl -k -b --no-pager | grep -E -i "soft lockup|BUG:|page fault" || echo clean`.
+
 ## Before each measurement session
 ```bash
 cd ~/Bachelorarbeit && git pull && cd experiment

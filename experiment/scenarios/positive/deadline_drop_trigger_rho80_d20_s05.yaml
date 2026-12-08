@@ -1,0 +1,7 @@
+# Positive control deadline drop, fresh seeds for the revised criterion (option B, plan/11 step 10).
+scenario_id: deadline_drop_trigger_rho80_d20_s05
+kind: trigger
+config: deadline_drop
+seed: 5
+rho: 0.8
+slowdown_s: 20

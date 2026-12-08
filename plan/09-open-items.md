@@ -32,6 +32,7 @@
 - [ ] 1–2 day spike on the Mac before registering (also the first check of the single-backend design outside the prototype).
 - [x] Check old laptop (CPU, cores, RAM, disk, timer test). Fedora installed ✅. Known: i5-8265U, 4 cores / 8 threads, 7.6 GB RAM, kernel 7.3.6, Fedora 45, uv + tests work. Open: disk, timer test.
 - [x] Fedora setup (done 2026-12-01: Docker 29.10.1 + Compose v5.8.1, `cpupower` performance governor): install Docker (Fedora 45 not yet in Docker's list: docker-ce repo, else `moby-engine` + `docker-compose`); performance mode via `tuned` + `tuned-ppd` or `cpupower frequency-set -g performance` (`powerprofilesctl` missing).
+- [x] Fedora measurement machine hardened (2026-12-08): sleep masked (`systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target`; the laptop had suspended itself during runs), `nouveau` blacklisted (NVIDIA driver crashed at every start; the GPU is not used), hardware clock in UTC (`timedatectl set-local-rtc 0`). Watch CPU temperature once during a run (idle NVIDIA chip may stay powered).
 - [ ] Verify remaining references (`08-literature.md`).
 - [ ] Optional: check ResilienceBench-Operator.
 
