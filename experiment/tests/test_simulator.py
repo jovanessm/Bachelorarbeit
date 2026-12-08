@@ -4,15 +4,19 @@ from fractions import Fraction
 
 import numpy as np
 import pytest
+from pydantic import ValidationError
 
 from analysis.per_run import OUTCOMES, summarize_run
-from common.logs import TABLES, read_table
+from common.calibration import (
+    NO_CALIBRATION, Calibration, calibration_version, capacity, load_calibration, save_calibration,
+)
+from common.logs import TABLES, read_metadata, read_table
 from common.protocol import Request
 from common.scenario import Scenario, make_scenario_id
 from simulator.backend import Backend, cannot_finish_in_time
 from simulator.client import Client, RetryBudget
 from simulator.engine import NORMAL, SAMPLE, Engine
-from simulator.run import DESIGN_MU, simulate, write_run
+from simulator.run import simulate, simulate_and_write, write_run
 
 
 def scenario(config="baseline", kind="trigger", rho=0.8, slowdown_s=20, seed=1, **extra) -> Scenario:
@@ -178,7 +182,7 @@ def test_step5_analysis_runs_unchanged_on_simulator_output(tmp_path):
     for table in TABLES:
         if table != "host_per_second":
             read_table(tmp_path / "run", table)  # header check
-    summary = summarize_run(tmp_path / "run", "sim_test", s, DESIGN_MU)
+    summary = summarize_run(tmp_path / "run", "sim_test", s, 100)
     assert summary["outcome"] in OUTCOMES
 
 
@@ -277,7 +281,7 @@ def run_backend(config):
     """6 requests arrive at t = 0 with deadline 0.05 s: 4 workers start at once (finish at 0.04);
     the last 2 are taken at 0.04, when 0.04 + 0.04 >= 0.05."""
     engine, errors, responses = Engine(), CountingErrors(), []
-    backend = Backend(engine, scenario(config=config), errors, seconds=1)
+    backend = Backend(engine, scenario(config=config), errors, seconds=1, service_s=0.04)
     backend.respond = lambda request, status: responses.append((engine.now, request.id, status))
     for i in range(6):
         engine.at(0.0, backend.arrive, Request(id=i, attempt=0, send_ts=0.0, deadline_ts=0.05))
@@ -317,3 +321,52 @@ def test_pair_uses_both_mechanisms_and_n_balances():
 def test_trigger_on_marks_exactly_the_slowdown_seconds():
     rows = simulate(scenario(config="no_retry", slowdown_s=5, observe_s=30), "sim_test")["backend_per_second"]
     assert [r["t"] for r in rows if r["trigger_on"]] == [30, 31, 32, 33, 34]  # slowdown 30–35 s
+
+
+# --- calibration (step 11) ----------------------------------------------------------------------
+
+CAL = dict(mu=97.5, service_ms_p50=40.9, service_ms_p99=42.0, logging_overhead_pct=0.5,
+           generator_max_deviation_pct=0.8, generator_send_lag_p99_ms=2.1, somaxconn=4096, nofile=65536,
+           machine="fedora", git_commit="abc", created_at="2026-12-08T00:00:00+00:00")
+
+
+def test_calibration_file_round_trip_and_design_fallback(tmp_path):
+    path = tmp_path / "calibration.json"
+    assert load_calibration(path) is None
+    assert capacity(scenario(), None) == 100  # design: 4 workers ÷ 40 ms
+    assert calibration_version(path) == NO_CALIBRATION
+    save_calibration(Calibration(**CAL), path)
+    cal = load_calibration(path)
+    assert cal == Calibration(**CAL) and capacity(scenario(), cal) == 97.5
+    with pytest.raises(ValidationError):
+        Calibration(**CAL, extra_field=1)
+
+
+def test_measured_mu_sets_the_arrival_rate():
+    rows = simulate(scenario(kind="healthy", rho=0.6, slowdown_s=None), "sim_test", mu=97.5)["client_per_second"]
+    rate = column(rows, "attempts_original")[30:150].mean()
+    assert abs(rate - 0.6 * 97.5) < 2  # λ = ρ·μ_measured = 58.5/s (Poisson noise of the mean ≈ 0.7)
+
+
+def test_measured_mu_sets_the_service_time_but_not_the_nominal_one():
+    engine = Engine()
+    s_eff = 4 / 97.5  # c ÷ μ_measured ≈ 41 ms
+    backend = Backend(engine, scenario(config="deadline_drop"), CountingErrors(), seconds=10, service_s=s_eff)
+    backend.respond = lambda request, status: None
+    for i in range(2000):  # saturated: all 4 workers busy the whole time
+        engine.at(0.0, backend.arrive, Request(id=i, attempt=0, send_ts=0.0, deadline_ts=100.0))
+    engine.run(until=10.0)
+    assert sum(backend.completed) == 4 * int(10 / s_eff)  # 972 in 10 s = μ_measured
+    # deadline drop keeps the nominal 40 ms: 40.5 ms left is processed (and then finishes late)
+    engine = Engine()
+    backend = Backend(engine, scenario(config="deadline_drop"), CountingErrors(), seconds=1, service_s=s_eff)
+    backend.respond = lambda request, status: None
+    engine.at(0.0, backend.arrive, Request(id=0, attempt=0, send_ts=0.0, deadline_ts=0.0405))
+    engine.run(until=1.0)
+    assert (backend.dropped_deadline[0], backend.completed[0], backend.completed_after_deadline[0]) == (0, 1, 1)
+
+
+def test_calibration_version_goes_into_metadata(tmp_path):
+    s = scenario(slowdown_s=5, observe_s=30)
+    run_dir = simulate_and_write(s, "sim_test", tmp_path, "2026-12-08T00:00:00+00:00", 97.5, "v-test")
+    assert read_metadata(run_dir)["calibration_version"] == "v-test"

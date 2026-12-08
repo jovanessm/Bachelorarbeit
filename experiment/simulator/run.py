@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from analysis.per_run import plot_run, summarize_run
+from common.calibration import calibration_version, capacity, load_calibration
 from common.logs import write_metadata, write_table
 from common.scenario import Scenario, load_scenario, make_run_id
 from simulator.backend import Backend
@@ -22,8 +23,6 @@ from simulator.client import Client
 from simulator.engine import SAMPLE, Engine
 from simulator.gateway import Gateway
 
-DESIGN_MU = 100.0  # req/s until calibration (step 11)
-CALIBRATION_VERSION = "none (design mu = 100)"
 EXTENDED_OBSERVE_S = 600
 CONFIGS = ("baseline", "no_retry", "budget", "deadline_drop", "budget_deadline_drop")
 DATA = Path(__file__).resolve().parent.parent / "data"
@@ -38,8 +37,11 @@ def timeline(scenario: Scenario) -> tuple[float, float]:
     return window_end, window_end + scenario.grace_s
 
 
-def simulate(scenario: Scenario, run_id: str) -> dict[str, list[dict]]:
-    """Run the simulation; returns the rows of every table."""
+def simulate(scenario: Scenario, run_id: str, mu: float | None = None) -> dict[str, list[dict]]:
+    """Run the simulation with capacity mu (None: design capacity); returns the rows of every table.
+    Arrival rate λ = ρ·μ, service time S_eff = workers ÷ μ (step 11); nominal S stays from the scenario."""
+    if mu is None:
+        mu = capacity(scenario, None)
     if scenario.config not in CONFIGS:
         raise ValueError(f"config {scenario.config!r} is not implemented in the simulator yet")
     window_end, end = timeline(scenario)
@@ -49,9 +51,9 @@ def simulate(scenario: Scenario, run_id: str) -> dict[str, list[dict]]:
     arrivals, jitter, errors = (np.random.default_rng(s) for s in np.random.SeedSequence(scenario.seed).spawn(3))
 
     engine = Engine()
-    client = Client(engine, scenario, run_id, arrivals, jitter, scenario.rho * DESIGN_MU, window_end, seconds)
+    client = Client(engine, scenario, run_id, arrivals, jitter, scenario.rho * mu, window_end, seconds)
     gateway = Gateway(engine, seconds)
-    backend = Backend(engine, scenario, errors, seconds)
+    backend = Backend(engine, scenario, errors, seconds, service_s=scenario.workers / mu)
     client.send_to = gateway.receive
     gateway.forward = backend.arrive
     gateway.respond = client.on_response
@@ -91,33 +93,36 @@ def write_run(run_dir: Path, tables: dict[str, list[dict]], metadata: dict) -> N
     write_metadata(run_dir, metadata)
 
 
-def simulate_and_write(scenario: Scenario, run_id: str, out: Path, started_at: str) -> Path:
+def simulate_and_write(scenario: Scenario, run_id: str, out: Path, started_at: str, mu: float,
+                       version: str) -> Path:
     metadata = {"run_id": run_id, "scenario": scenario.model_dump(mode="json"), "config": scenario.config,
                 "seed": scenario.seed, "machine": socket.gethostname(),
-                "calibration_version": CALIBRATION_VERSION, "git_commit": git_commit(), "started_at": started_at}
+                "calibration_version": version, "git_commit": git_commit(), "started_at": started_at}
     run_dir = out / run_id
-    write_run(run_dir, simulate(scenario, run_id), metadata)
+    write_run(run_dir, simulate(scenario, run_id, mu), metadata)
     return run_dir
 
 
 def run_scenario(scenario: Scenario, out: Path) -> dict | None:
     """Simulate, extend if not recovered, classify and plot; returns the per-run summary (trigger runs)."""
     started_at = datetime.now(UTC).isoformat(timespec="seconds")  # bookkeeping only
+    mu = capacity(scenario, load_calibration())  # measured μ, or the design value without calibration
+    version = calibration_version()
     run_id = make_run_id("sim", scenario.scenario_id)
-    run_dir = simulate_and_write(scenario, run_id, out, started_at)
+    run_dir = simulate_and_write(scenario, run_id, out, started_at, mu, version)
     if scenario.kind != "trigger":
-        print(f"{run_id}: written (healthy-state runs are analysed in step 13)")
+        print(f"{run_id}: written, mu = {mu} (healthy-state runs are analysed in step 13)")
         return None
-    summary = summarize_run(run_dir, run_id, scenario, DESIGN_MU)
+    summary = summarize_run(run_dir, run_id, scenario, mu)
     if not summary["recovered"]:
         extended = scenario.model_copy(update={"observe_s": EXTENDED_OBSERVE_S})
         ext_id = run_id + "_ext"
-        ext_dir = simulate_and_write(extended, ext_id, out, started_at)
-        ext_summary = summarize_run(ext_dir, ext_id, extended, DESIGN_MU)
-        plot_run(ext_dir, extended, ext_summary, DESIGN_MU)
+        ext_dir = simulate_and_write(extended, ext_id, out, started_at, mu, version)
+        ext_summary = summarize_run(ext_dir, ext_id, extended, mu)
+        plot_run(ext_dir, extended, ext_summary, mu)
         print(f"{ext_id}: recovered={ext_summary['recovered']} ttr_s={ext_summary['ttr_s'] if ext_summary['ttr_s'] != '' else '-'}")
-        summary = summarize_run(run_dir, run_id, scenario, DESIGN_MU, ext_summary["recovered"])
-    plot_run(run_dir, scenario, summary, DESIGN_MU)
+        summary = summarize_run(run_dir, run_id, scenario, mu, ext_summary["recovered"])
+    plot_run(run_dir, scenario, summary, mu)
     print(f"{run_id}: {summary['outcome']} ttr_s={summary['ttr_s'] if summary['ttr_s'] != '' else '-'} "
           f"amplification={summary['amplification']} forwarded_last30={summary['forwarded_last30']} "
           f"n_trend_last30={summary['n_trend_last30']} n_min_last30={summary['n_min_last30']}")

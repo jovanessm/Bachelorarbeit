@@ -10,7 +10,7 @@
 
 ## Decided ✅ (details in `decisions.md` and the linked files)
 - CPU pinning on Fedora (2026-12-01): backend CPU 1, gateway CPU 2, generator CPU 3 (`cpuset` in compose; `taskset -c 3` while the generator runs on the host); core 0 (CPUs 0, 4) left to OS, Docker, SSH. Siblings: 0/4, 1/5, 2/6, 3/7 (`lscpu -e`). OS not confined to core 0; the host CPU log shows interference. Replaces the placeholder `cpus: 1.0`.
-- Backend: 4 workers × 40 ms service time (design μ = 100); measured μ from calibration used everywhere (`01`, `06`).
+- Backend: 4 workers × 40 ms service time (design μ = 100); measured μ from calibration used everywhere (`01`, `06`). 40 ms = configured testbed service time; the simulator uses the effective S_eff = c ÷ μ_measured, nominal S for deadline drop stays 40 ms (2026-12-08).
 - Testbed transport: plain asyncio TCP, JSON lines, a few persistent multiplexed connections per hop (`02`).
 - Testbed machine: old laptop with Fedora (`03`).
 - Timeouts are decided by the client only; the gateway stops waiting at the attempt deadline and sends no timeout response (`02`).

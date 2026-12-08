@@ -32,6 +32,7 @@ services:
       SEED: "${SEED:-0}"
       DEADLINE_DROP: "${DEADLINE_DROP:-0}"
       NOMINAL_SERVICE_MS: "${NOMINAL_SERVICE_MS:-40}"
+      MEASURE_SERVICE: "${MEASURE_SERVICE:-0}"  # calibration only (runner/calibrate.py)
       DATA_DIR: /data
     ports:
       - "9101:9101"

@@ -28,6 +28,7 @@ import numpy as np
 
 from analysis.model import predict
 from analysis.per_run import load_table, plot_run, summarize_run, write_per_run
+from common.calibration import calibration_version, capacity, load_calibration
 from common.logs import write_metadata, write_table
 from common.scenario import Scenario, load_scenario, make_run_id
 from testbed.control import send_control
@@ -35,8 +36,6 @@ from testbed.generator import (
     RetryBudget, attempt_rows, client_streams, per_second_rows, poisson_schedule, run_generator,
 )
 
-MU_DESIGN = 100  # req/s until calibration (step 11)
-CALIBRATION_VERSION = "none (design mu = 100)"
 EXTENDED_OBSERVE_S = 600
 START_DELAY_S = 2.0  # shared start lies this far ahead, so every component is ready
 HOST, GATEWAY, GATEWAY_CONTROL, BACKEND_CONTROL = "127.0.0.1", 9000, 9001, 9101
@@ -81,11 +80,11 @@ async def control(port: int, cmd: str, **args) -> object:
             await asyncio.sleep(0.2)
 
 
-async def run(scenario: Scenario, run_id: str):
+async def run(scenario: Scenario, run_id: str, mu: float):
     """One run with a shared start; the servers write their tables into data/<run_id>/ on stop."""
     duration_s = scenario.trigger_at_s + scenario.slowdown_s + scenario.observe_s
     arrivals, jitter = client_streams(scenario.seed)
-    schedule = poisson_schedule(scenario.rho * MU_DESIGN, duration_s, arrivals)
+    schedule = poisson_schedule(scenario.rho * mu, duration_s, arrivals)
 
     for port in (BACKEND_CONTROL, GATEWAY_CONTROL):  # wait until both servers answer
         await control(port, "start")
@@ -112,6 +111,11 @@ async def run(scenario: Scenario, run_id: str):
     return log, start_at, duration_s
 
 
+def measured_capacity(scenario: Scenario) -> float:
+    """μ for this run: calibrated (results/calibration.json) or the design value without a file."""
+    return capacity(scenario, load_calibration())
+
+
 def git_commit() -> str:
     commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"],
@@ -130,23 +134,23 @@ def drain_time(backend, slowdown_end: int, threshold: float) -> int | None:
     return None if below.empty else int(below["t"].iloc[0]) + 1 - slowdown_end
 
 
-def report(run_dir: Path, scenario: Scenario, summary: dict) -> None:
+def report(run_dir: Path, scenario: Scenario, summary: dict, mu: float) -> None:
     """Verdict and day-1 checks (plan/11 step 6)."""
     backend = load_table(run_dir, "backend_per_second")
     gateway = load_table(run_dir, "gateway_per_second")
     client = load_table(run_dir, "client_per_second")
     slowdown_end = int(scenario.trigger_at_s + scenario.slowdown_s)
-    threshold = MU_DESIGN * scenario.timeout_s
+    threshold = mu * scenario.timeout_s
     drained = drain_time(backend, slowdown_end, threshold)
-    model = predict(scenario, MU_DESIGN)  # the model's prediction for this run's configuration (plan/04)
+    model = predict(scenario, mu)  # the model's prediction for this run's configuration (plan/04)
     model_drain = "-" if model["drain_s"] == "" else f"{model['drain_s']:.1f} s"
     lag = client["send_lag_p99_ms"]
     print(f"outcome {summary['outcome']} | recovered {summary['recovered']} | ttr_s {'-' if summary['ttr_s'] == '' else summary['ttr_s']} | "
           f"amplification {summary['amplification']} | pre-trigger goodput {summary['pre_trigger_goodput']}/s")
-    print(f"last 30 s: forwarded {summary['forwarded_last30']}/s (mu {MU_DESIGN}), N trend {summary['n_trend_last30']}/s, "
+    print(f"last 30 s: forwarded {summary['forwarded_last30']}/s (mu {mu:g}), N trend {summary['n_trend_last30']}/s, "
           f"N min {summary['n_min_last30']} (mu*T {threshold:g})")
     print(f"drain time (N < mu*T after slowdown): {'never' if drained is None else f'{drained} s'} | "
-          f"model for {scenario.config} (design mu): stuck {model['stuck']}, drain {model_drain}")
+          f"model for {scenario.config} (mu {mu:g}): stuck {model['stuck']}, drain {model_drain}")
     print(f"day-1: max N {backend['in_system'].max()}, max gateway in-flight {gateway['in_flight'].max()}, "
           f"completed after deadline {backend['completed_after_deadline'].sum()}, "
           f"dropped by deadline drop {backend['dropped_deadline'].sum()}, "
@@ -193,9 +197,10 @@ def failed_dir(run_dir: Path) -> Path:
 
 def execute(args, scenario: Scenario, run_id: str, run_dir: Path, base_id: str) -> None:
     """Run, collect, judge. Any error here marks the run as failed (see main)."""
+    mu = measured_capacity(scenario)  # load, analysis and model all use the same μ (plan/11 step 11)
     procs = start_servers(scenario, args.spawn)
     try:
-        log, start_at, duration_s = asyncio.run(run(scenario, run_id))
+        log, start_at, duration_s = asyncio.run(run(scenario, run_id, mu))
     finally:
         stop_servers(procs, args.spawn)
 
@@ -203,20 +208,20 @@ def execute(args, scenario: Scenario, run_id: str, run_dir: Path, base_id: str) 
     write_table(run_dir, "client_per_second", per_second_rows(log, int(np.ceil(duration_s + scenario.grace_s))))
     write_metadata(run_dir, {
         "run_id": run_id, "scenario": scenario.model_dump(mode="json"), "config": scenario.config,
-        "seed": scenario.seed, "machine": socket.gethostname(), "calibration_version": CALIBRATION_VERSION,
+        "seed": scenario.seed, "machine": socket.gethostname(), "calibration_version": calibration_version(),
         "git_commit": git_commit(), "started_at": datetime.fromtimestamp(start_at, timezone.utc).isoformat(),
     })
 
-    summary = summarize_run(run_dir, run_id, scenario, MU_DESIGN)
+    summary = summarize_run(run_dir, run_id, scenario, mu)
     write_per_run([summary], run_dir / "per_run.csv")
-    plot_run(run_dir, scenario, summary, MU_DESIGN)
+    plot_run(run_dir, scenario, summary, mu)
     print(f"== {run_id}")
-    report(run_dir, scenario, summary)
+    report(run_dir, scenario, summary, mu)
 
     base_dir = DATA / base_id
     if args.extended and (base_dir / "per_run.csv").exists():  # reclassify the normal run with this result
         base_scenario = load_scenario(args.scenario)
-        final = summarize_run(base_dir, base_id, base_scenario, MU_DESIGN, extended_recovered=summary["recovered"])
+        final = summarize_run(base_dir, base_id, base_scenario, mu, extended_recovered=summary["recovered"])
         write_per_run([final], base_dir / "per_run.csv")
         print(f"== {base_id} with extended result: {final['outcome']}")
     print(f"files: {run_dir}/")

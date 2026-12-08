@@ -18,7 +18,7 @@
 ## Definitions ✅
 | Term | Definition |
 |---|---|
-| Capacity μ | Max requests/s the backend can finish. Design value c workers ÷ service time S = 4 ÷ 40 ms = 100; all runs, simulator inputs and model predictions use the μ measured in calibration (`calibration.json`) |
+| Capacity μ | Max requests/s the backend can finish. Design value c workers ÷ service time S = 4 ÷ 40 ms = 100; all runs, simulator inputs and model predictions use the μ measured in calibration (`calibration.json`). The frozen 40 ms is the testbed's **configured** service time; the simulator models that system with the **effective** service time S_eff = c ÷ μ_measured (≈ 41 ms for μ = 97.5); the deadline-drop rule keeps the frozen nominal S = 40 ms in both environments (decided 2026-12-08) |
 | Load ρ | Fresh arrival rate as a fraction of μ (λ = ρμ) |
 | Goodput | Unique original requests that succeed: at least one attempt returned ok before that attempt's deadline (attempt send time + T). Counted in the 1 s interval of success. |
 | Recovered | Mean goodput over 5 consecutive 1 s intervals ≥ 90% of the pre-trigger level (averaging over 5 s keeps Poisson noise from delaying the detection; changed 2026-11-30) |

@@ -19,13 +19,15 @@ def cannot_finish_in_time(now: float, nominal_service_s: float, deadline_ts: flo
 
 
 class Backend:
-    def __init__(self, engine: Engine, scenario: Scenario, errors: np.random.Generator, seconds: int) -> None:
+    def __init__(self, engine: Engine, scenario: Scenario, errors: np.random.Generator, seconds: int,
+                 service_s: float) -> None:
         self.engine = engine
         self.scenario = scenario
         self.errors = errors
         self.respond = None  # set by the run: gateway.on_backend_response(request, status)
         self.queue: deque[Request] = deque()
         self.busy = 0
+        self.service_s = service_s  # S_eff = c ÷ μ (step 11); ×k during the slowdown
         self.deadline_drop = scenario.config in DEADLINE_DROP_CONFIGS
         self.nominal_service_s = scenario.nominal_service_ms / 1000
         self.slowdown = None
@@ -61,7 +63,7 @@ class Backend:
                 continue
             self.busy += 1
             factor = self.scenario.slowdown_factor if self.slowdown_active(self.engine.now) else 1
-            service_s = self.scenario.service_ms * factor / 1000
+            service_s = self.service_s * factor
             status = "error" if self.errors.random() < self.scenario.error_rate else "ok"
             self.engine.at(self.engine.now + service_s, self._finish, request, service_s, status)
 

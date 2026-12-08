@@ -11,6 +11,8 @@ import asyncio
 import os
 import random
 import time
+
+import numpy as np
 from pathlib import Path
 
 from common.logs import write_table
@@ -25,11 +27,13 @@ def should_drop(now: float, nominal_s: float, deadline_ts: float) -> bool:
 
 class Backend:
     def __init__(self, workers: int = 4, service_ms: float = 40, error_rate: float = 0.01, seed: int = 0,
-                 deadline_drop: bool = False, nominal_service_ms: float = 40):
+                 deadline_drop: bool = False, nominal_service_ms: float = 40, measure_service: bool = False):
         self.workers = workers
         self.service_s = service_ms / 1000
         self.deadline_drop = deadline_drop
         self.nominal_s = nominal_service_ms / 1000
+        self.total_completed = 0  # since process start, for calibration (`totals`)
+        self.service_times_s: list[float] | None = [] if measure_service else None  # calibration only
         self.error_rate = error_rate
         self.rng = random.Random(seed)
         self.queue: asyncio.Queue = asyncio.Queue()
@@ -59,15 +63,30 @@ class Backend:
                 continue
             self.busy += 1
             service_s = self.service_s * self.factor
+            started = time.perf_counter()
             await asyncio.sleep(service_s)
+            if self.service_times_s is not None:  # real service time: worker start → finish
+                self.service_times_s.append(time.perf_counter() - started)
             status = "error" if self.rng.random() < self.error_rate else "ok"
             self.completed += 1
+            self.total_completed += 1
             if time.time() >= request.deadline_ts:  # at or after the deadline: the client counts it as timeout
                 self.completed_after_deadline += 1
                 self.expired_work_s += service_s
             self.busy -= 1
             if not writer.is_closing():
                 writer.write(encode(Response(request.id, request.attempt, status)))
+
+    def totals(self) -> dict:
+        """Completions since process start (calibration: logging on vs. off)."""
+        return {"completed": self.total_completed}
+
+    def service_time_percentiles(self) -> dict:
+        """p50 and p99 of the measured service times in ms (calibration, MEASURE_SERVICE=1)."""
+        if not self.service_times_s:
+            raise ValueError("no service times measured (MEASURE_SERVICE=1 and some load needed)")
+        ms = np.array(self.service_times_s) * 1000
+        return {"p50": float(np.percentile(ms, 50)), "p99": float(np.percentile(ms, 99)), "n": len(ms)}
 
     def slowdown(self, factor: float, duration_s: float) -> None:
         self.factor = factor
@@ -105,6 +124,8 @@ class Backend:
             "start": self.log.start,
             "slowdown": self.slowdown,
             "stop": lambda run_id: self.stop_and_write(data_dir, run_id),
+            "totals": self.totals,
+            "service_times": self.service_time_percentiles,
         })
         async with server, control:
             await asyncio.gather(server.serve_forever(), control.serve_forever())
@@ -119,6 +140,7 @@ if __name__ == "__main__":
         seed=int(env("SEED", "0")),
         deadline_drop=env("DEADLINE_DROP", "0") == "1",
         nominal_service_ms=float(env("NOMINAL_SERVICE_MS", "40")),
+        measure_service=env("MEASURE_SERVICE", "0") == "1",
     )
     asyncio.run(backend.serve(
         env("HOST", "127.0.0.1"), int(env("PORT", "9100")), int(env("CONTROL_PORT", "9101")),
