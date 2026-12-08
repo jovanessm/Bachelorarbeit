@@ -26,11 +26,14 @@ from pathlib import Path
 
 import numpy as np
 
+from analysis.model import predict
 from analysis.per_run import load_table, plot_run, summarize_run, write_per_run
 from common.logs import write_metadata, write_table
 from common.scenario import Scenario, load_scenario, make_run_id
 from testbed.control import send_control
-from testbed.generator import attempt_rows, client_streams, per_second_rows, poisson_schedule, run_generator
+from testbed.generator import (
+    RetryBudget, attempt_rows, client_streams, per_second_rows, poisson_schedule, run_generator,
+)
 
 MU_DESIGN = 100  # req/s until calibration (step 11)
 CALIBRATION_VERSION = "none (design mu = 100)"
@@ -44,7 +47,9 @@ DATA = Path("data")
 def server_env(scenario: Scenario) -> dict[str, str]:
     """Backend settings from the scenario (read by testbed/backend.py and the compose file)."""
     return {"WORKERS": str(scenario.workers), "SERVICE_MS": str(scenario.service_ms),
-            "ERROR_RATE": str(scenario.error_rate), "SEED": str(scenario.seed)}
+            "ERROR_RATE": str(scenario.error_rate), "SEED": str(scenario.seed),
+            "DEADLINE_DROP": "1" if scenario.config in ("deadline_drop", "budget_deadline_drop") else "0",
+            "NOMINAL_SERVICE_MS": str(scenario.nominal_service_ms)}
 
 
 def start_servers(scenario: Scenario, spawn: bool) -> list[subprocess.Popen]:
@@ -98,6 +103,8 @@ async def run(scenario: Scenario, run_id: str):
         HOST, GATEWAY, schedule, np.random.default_rng(jitter),
         duration_s=duration_s, timeout_s=scenario.timeout_s, backoff_ms=scenario.backoff_ms,
         retries=scenario.config != "no_retry", grace_s=scenario.grace_s, start_at=start_at,
+        budget=(RetryBudget(scenario.budget_ratio, scenario.budget_capacity)
+                if scenario.config in ("budget", "budget_deadline_drop") else None),
     )
     await trigger_task
     await control(GATEWAY_CONTROL, "stop", run_id=run_id)
@@ -113,18 +120,14 @@ def git_commit() -> str:
 
 
 def drain_time(backend, slowdown_end: int, threshold: float) -> int | None:
-    """Seconds from the end of the slowdown until backend N first drops below μT (None: never)."""
-    after = backend[backend["t"] >= slowdown_end].sort_values("t")
+    """Seconds from the end of the slowdown until backend N first is below μT (None: never).
+
+    Row t holds the state at the end of second t, i.e. at time t + 1 (snapshot rule, decided
+    2026-12-08): start at the row for the slowdown's end (t = slowdown_end − 1) and report t + 1 − end.
+    """
+    after = backend[backend["t"] >= slowdown_end - 1].sort_values("t")
     below = after[after["in_system"] < threshold]
-    return None if below.empty else int(below["t"].iloc[0]) - slowdown_end
-
-
-def model_drain_time(scenario: Scenario, mu: float) -> float | None:
-    """plan/04: backlog B = (λ − μ/k)·D; time until N < μT without retries = (B − μT)/(μ − λ)."""
-    lam = scenario.rho * mu
-    backlog = (lam - mu / scenario.slowdown_factor) * scenario.slowdown_s
-    threshold = mu * scenario.timeout_s
-    return None if backlog <= threshold else (backlog - threshold) / (mu - lam)
+    return None if below.empty else int(below["t"].iloc[0]) + 1 - slowdown_end
 
 
 def report(run_dir: Path, scenario: Scenario, summary: dict) -> None:
@@ -134,16 +137,19 @@ def report(run_dir: Path, scenario: Scenario, summary: dict) -> None:
     client = load_table(run_dir, "client_per_second")
     slowdown_end = int(scenario.trigger_at_s + scenario.slowdown_s)
     threshold = MU_DESIGN * scenario.timeout_s
-    drained, model = drain_time(backend, slowdown_end, threshold), model_drain_time(scenario, MU_DESIGN)
+    drained = drain_time(backend, slowdown_end, threshold)
+    model = predict(scenario, MU_DESIGN)  # the model's prediction for this run's configuration (plan/04)
+    model_drain = "-" if model["drain_s"] == "" else f"{model['drain_s']:.1f} s"
     lag = client["send_lag_p99_ms"]
     print(f"outcome {summary['outcome']} | recovered {summary['recovered']} | ttr_s {'-' if summary['ttr_s'] == '' else summary['ttr_s']} | "
           f"amplification {summary['amplification']} | pre-trigger goodput {summary['pre_trigger_goodput']}/s")
     print(f"last 30 s: forwarded {summary['forwarded_last30']}/s (mu {MU_DESIGN}), N trend {summary['n_trend_last30']}/s, "
           f"N min {summary['n_min_last30']} (mu*T {threshold:g})")
     print(f"drain time (N < mu*T after slowdown): {'never' if drained is None else f'{drained} s'} | "
-          f"model without retries (design mu): {'-' if model is None else f'{model:.1f} s'}")
+          f"model for {scenario.config} (design mu): stuck {model['stuck']}, drain {model_drain}")
     print(f"day-1: max N {backend['in_system'].max()}, max gateway in-flight {gateway['in_flight'].max()}, "
           f"completed after deadline {backend['completed_after_deadline'].sum()}, "
+          f"dropped by deadline drop {backend['dropped_deadline'].sum()}, "
           f"expired work {backend['expired_work_s'].sum():.1f} s, late responses discarded "
           f"{gateway['late_responses_discarded'].sum()}, worst per-second send lag p99 {lag.max():.2f} ms")
 
@@ -156,8 +162,8 @@ def main() -> int:
     args = parser.parse_args()
 
     scenario = load_scenario(args.scenario)
-    if scenario.kind != "trigger" or scenario.config not in ("baseline", "no_retry"):
-        raise SystemExit("step 6 runs trigger scenarios with config baseline or no_retry only")
+    if scenario.kind != "trigger":
+        raise SystemExit("trigger scenarios only (healthy-state runs: step 12)")
     base_id = make_run_id("tb", scenario.scenario_id)
     run_id = base_id + ("_ext" if args.extended else "")
     if args.extended:

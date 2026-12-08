@@ -1,12 +1,16 @@
 """Step 7: simulator engine, client retry logic, backend sanity checks, determinism."""
 
+from fractions import Fraction
+
 import numpy as np
 import pytest
 
 from analysis.per_run import OUTCOMES, summarize_run
 from common.logs import TABLES, read_table
+from common.protocol import Request
 from common.scenario import Scenario, make_scenario_id
-from simulator.client import Client
+from simulator.backend import Backend, cannot_finish_in_time
+from simulator.client import Client, RetryBudget
 from simulator.engine import NORMAL, SAMPLE, Engine
 from simulator.run import DESIGN_MU, simulate, write_run
 
@@ -178,6 +182,138 @@ def test_step5_analysis_runs_unchanged_on_simulator_output(tmp_path):
     assert summary["outcome"] in OUTCOMES
 
 
-def test_mechanism_configs_are_not_implemented_yet():
-    with pytest.raises(ValueError):
-        simulate(scenario(config="budget"), "sim_test")
+# --- retry budget (step 9) ----------------------------------------------------------------------
+
+def test_budget_starts_full_and_never_exceeds_capacity():
+    budget = RetryBudget(0.2, 10)
+    assert budget.tokens == 10
+    budget.add_original()
+    assert budget.tokens == 10  # capped at C
+    assert budget.take_retry() and budget.tokens == 9
+    budget.add_original()
+    assert budget.tokens == Fraction(46, 5)
+
+
+def test_budget_refill_is_exact_and_retry_needs_one_token():
+    budget = RetryBudget(0.2, 10)
+    budget.tokens = Fraction(0)
+    for _ in range(4):
+        budget.add_original()
+        assert not budget.take_retry()  # 0.2 … 0.8 < 1: denied, nothing taken
+    budget.add_original()
+    assert budget.tokens == 1  # five times 1/5 is exactly 1
+    assert budget.take_retry() and budget.tokens == 0
+    assert not budget.take_retry() and budget.tokens == 0
+
+
+def test_denied_retry_ends_the_request():
+    _, by_request = run_client("error", config="budget", originals=1, until=10)
+    # one original: the bucket starts full, so this request gets all 3 retries
+    assert [r["attempt"] for r in by_request[0]] == [0, 1, 2, 3]
+
+    engine = Engine()
+    client = Client(engine, scenario(config="budget"), "sim_test", np.random.default_rng(1),
+                    np.random.default_rng(2), rate=1.0, window_end=10, seconds=10)
+    client.budget.tokens = Fraction(0)
+    client.send_to = lambda request: engine.at(engine.now + 0.01, client.on_response, request, "error")
+    engine.at(0.5, client.send_original)
+    engine.run(until=10)
+    assert [(r["attempt"], r["outcome"]) for r in client.attempts] == [(0, "error")]  # last outcome stays
+    assert sum(client.counts["retries_denied_budget"]) == 1 and client.counts["retries_denied_budget"][0] == 1
+    assert sum(client.counts["retries_scheduled"]) == 0
+
+
+def test_long_run_retry_ratio_approaches_b_when_every_attempt_fails():
+    originals = 2000
+    client, by_request = run_client("error", config="budget", originals=originals, until=1100)
+    retries = sum(len(rows) - 1 for rows in by_request.values())
+    # all of C + bN is used except the first original's b (bucket still full) and a rest below 1
+    assert 10 + 0.2 * originals - 1 <= retries <= 10 + 0.2 * originals
+    assert retries == sum(client.counts["retries_scheduled"])
+    denied = sum(client.counts["retries_denied_budget"])
+    # each request decides at most 3 times: granted until a denial (then it ends) or until attempt 3
+    assert retries + denied == sum(min(len(rows), 3) for rows in by_request.values())
+    for rows in by_request.values():
+        assert [r["attempt"] for r in rows] == list(range(len(rows)))  # no gaps after a denial
+
+
+def test_budget_telemetry_in_the_tables():
+    tables = simulate(scenario(config="budget", slowdown_s=5, observe_s=30), "sim_test")
+    tokens = [r["budget_tokens"] for r in tables["client_per_second"]]
+    assert all(isinstance(x, float) and 0 <= x <= 10 and x == round(x, 3) for x in tokens)
+    assert min(tokens) < 1  # the slowdown uses the budget up
+    assert sum(r["retries_denied_budget"] for r in tables["client_per_second"]) > 0
+    baseline = simulate(scenario(slowdown_s=5, observe_s=30), "sim_test")["client_per_second"]
+    assert all(r["budget_tokens"] == "" and r["retries_denied_budget"] == 0 for r in baseline)
+
+
+# --- deadline drop (step 10) --------------------------------------------------------------------
+
+def test_drop_rule_at_the_boundary():
+    # exactly representable times: 1.75 + 0.25 is exactly 2.0
+    assert cannot_finish_in_time(1.75, 0.25, 2.0)  # exactly at the deadline: drop
+    assert cannot_finish_in_time(1.751, 0.25, 2.0)  # 1 ms later: drop
+    assert not cannot_finish_in_time(1.749, 0.25, 2.0)  # 1 ms earlier: process
+    # with the real nominal S = 40 ms
+    now, s_nominal = 10.0, 0.04
+    deadline = now + s_nominal
+    assert cannot_finish_in_time(now, s_nominal, deadline)
+    assert cannot_finish_in_time(now + 0.001, s_nominal, deadline)
+    assert not cannot_finish_in_time(now - 0.001, s_nominal, deadline)
+
+
+class CountingErrors:
+    """Stands in for the error stream: never an error, counts the draws."""
+
+    def __init__(self):
+        self.draws = 0
+
+    def random(self):
+        self.draws += 1
+        return 0.5
+
+
+def run_backend(config):
+    """6 requests arrive at t = 0 with deadline 0.05 s: 4 workers start at once (finish at 0.04);
+    the last 2 are taken at 0.04, when 0.04 + 0.04 >= 0.05."""
+    engine, errors, responses = Engine(), CountingErrors(), []
+    backend = Backend(engine, scenario(config=config), errors, seconds=1)
+    backend.respond = lambda request, status: responses.append((engine.now, request.id, status))
+    for i in range(6):
+        engine.at(0.0, backend.arrive, Request(id=i, attempt=0, send_ts=0.0, deadline_ts=0.05))
+    engine.run(until=1.0)
+    backend.sample(0)
+    return backend, errors, responses
+
+
+def test_deadline_drop_costs_nothing_and_sends_no_response():
+    backend, errors, responses = run_backend("deadline_drop")
+    row = backend.rows[0]
+    assert [r[1] for r in responses] == [0, 1, 2, 3]  # dropped requests get no response
+    assert all(t == pytest.approx(0.04) for t, _, _ in responses)  # no worker time spent on the drops
+    assert (row["completed"], row["dropped_deadline"], row["completed_after_deadline"]) == (4, 2, 0)
+    assert (row["in_system"], row["busy_workers"]) == (0, 0)  # N goes down by the drops too
+    assert errors.draws == 4  # the error draw only for processed requests
+
+
+def test_deadline_drop_not_applied_without_it():
+    for config in ("baseline", "budget", "no_retry"):
+        backend, errors, responses = run_backend(config)
+        row = backend.rows[0]
+        assert len(responses) == 6 and errors.draws == 6
+        assert (row["completed"], row["dropped_deadline"], row["completed_after_deadline"]) == (6, 0, 2)
+
+
+def test_pair_uses_both_mechanisms_and_n_balances():
+    tables = simulate(scenario(config="budget_deadline_drop", slowdown_s=5, observe_s=30), "sim_test")
+    client, backend = tables["client_per_second"], tables["backend_per_second"]
+    assert all(r["budget_tokens"] != "" for r in client) and sum(r["retries_denied_budget"] for r in client) > 0
+    assert sum(r["dropped_deadline"] for r in backend) > 0
+    n = np.cumsum(column(backend, "arrivals")) - np.cumsum(column(backend, "completed")) \
+        - np.cumsum(column(backend, "dropped_deadline"))
+    assert (n == column(backend, "in_system")).all()  # N = arrivals - completed - dropped
+
+
+def test_trigger_on_marks_exactly_the_slowdown_seconds():
+    rows = simulate(scenario(config="no_retry", slowdown_s=5, observe_s=30), "sim_test")["backend_per_second"]
+    assert [r["t"] for r in rows if r["trigger_on"]] == [30, 31, 32, 33, 34]  # slowdown 30–35 s

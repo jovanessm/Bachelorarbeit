@@ -30,6 +30,8 @@ services:
       SERVICE_MS: "${SERVICE_MS:-40}"
       ERROR_RATE: "${ERROR_RATE:-0.01}"
       SEED: "${SEED:-0}"
+      DEADLINE_DROP: "${DEADLINE_DROP:-0}"
+      NOMINAL_SERVICE_MS: "${NOMINAL_SERVICE_MS:-40}"
       DATA_DIR: /data
     ports:
       - "9101:9101"

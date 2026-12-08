@@ -25,7 +25,7 @@ from simulator.gateway import Gateway
 DESIGN_MU = 100.0  # req/s until calibration (step 11)
 CALIBRATION_VERSION = "none (design mu = 100)"
 EXTENDED_OBSERVE_S = 600
-CONFIGS = ("baseline", "no_retry")  # budget and deadline drop follow in steps 9-10
+CONFIGS = ("baseline", "no_retry", "budget", "deadline_drop", "budget_deadline_drop")
 DATA = Path(__file__).resolve().parent.parent / "data"
 
 
@@ -73,9 +73,13 @@ def simulate(scenario: Scenario, run_id: str) -> dict[str, list[dict]]:
 
 
 def git_commit() -> str:
-    try:
-        return subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True,
+    """HEAD, plus "+dirty" if tracked files have uncommitted changes."""
+    def git(*args: str) -> str:
+        return subprocess.run(["git", *args], capture_output=True, text=True, check=True,
                               cwd=Path(__file__).parent).stdout.strip()
+    try:
+        changed = git("status", "--porcelain", "--untracked-files=no")
+        return git("rev-parse", "HEAD") + ("+dirty" if changed else "")
     except (OSError, subprocess.CalledProcessError):
         return "unknown"
 
@@ -111,7 +115,7 @@ def run_scenario(scenario: Scenario, out: Path) -> dict | None:
         ext_dir = simulate_and_write(extended, ext_id, out, started_at)
         ext_summary = summarize_run(ext_dir, ext_id, extended, DESIGN_MU)
         plot_run(ext_dir, extended, ext_summary, DESIGN_MU)
-        print(f"{ext_id}: recovered={ext_summary['recovered']} ttr_s={ext_summary['ttr_s'] or '-'}")
+        print(f"{ext_id}: recovered={ext_summary['recovered']} ttr_s={ext_summary['ttr_s'] if ext_summary['ttr_s'] != '' else '-'}")
         summary = summarize_run(run_dir, run_id, scenario, DESIGN_MU, ext_summary["recovered"])
     plot_run(run_dir, scenario, summary, DESIGN_MU)
     print(f"{run_id}: {summary['outcome']} ttr_s={summary['ttr_s'] if summary['ttr_s'] != '' else '-'} "

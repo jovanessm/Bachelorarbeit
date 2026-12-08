@@ -184,3 +184,14 @@ def test_empty_cells_in_per_second_tables(tmp_path):
     assert client["send_lag_p99_ms"].isna().sum() == 5
     s = summarize_run(tmp_path, "tb_test", SCENARIO, MU)
     assert plot_run(tmp_path, SCENARIO, s, MU).exists()
+
+
+def test_budget_tokens_load_as_numbers(tmp_path):
+    make_run(tmp_path, **stuck())
+    client = pd.read_csv(tmp_path / "client_per_second.csv")
+    client["budget_tokens"] = 10.0
+    client.loc[client["t"] >= 40, "budget_tokens"] = None  # empty cells stay allowed
+    client.to_csv(tmp_path / "client_per_second.csv", index=False)
+    from analysis.per_run import load_table
+    tokens = load_table(tmp_path, "client_per_second")["budget_tokens"]
+    assert tokens.iloc[0] == 10.0 and tokens.isna().sum() == 175 - 40

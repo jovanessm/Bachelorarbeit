@@ -4,12 +4,14 @@ Sends original requests on a Poisson schedule over a few persistent,
 multiplexed connections and never waits for responses before sending the next
 one. Each attempt has its own deadline (send time + T); with retries on, a failed
 attempt (timeout or error) is retried with full-jitter backoff. The step 2 and
-step 3 checks use it with retries off. The retry budget follows in step 9.
+step 3 checks use it with retries off. Step 9: optional retry budget (RetryBudget).
 """
 
 import asyncio
+import bisect
 import time
 from dataclasses import dataclass, field
+from fractions import Fraction
 
 import numpy as np
 
@@ -33,11 +35,33 @@ def client_streams(seed: int) -> tuple[np.random.SeedSequence, np.random.SeedSeq
     return arrivals, jitter
 
 
+class RetryBudget:
+    """Token bucket (plan/02, step 9): +ratio per original sent, a retry needs and takes 1 token,
+    never above capacity, starts full. Exact fractions (0.2 = 1/5), so the ≥ 1 check has no rounding error."""
+
+    def __init__(self, ratio: float, capacity: float):
+        self.ratio = Fraction(str(ratio))
+        self.capacity = Fraction(str(capacity))
+        self.tokens = self.capacity
+
+    def original_sent(self) -> None:
+        self.tokens = min(self.capacity, self.tokens + self.ratio)
+
+    def take_for_retry(self) -> bool:
+        """True and one token taken if a retry is allowed; False (nothing taken) if denied."""
+        if self.tokens >= 1:
+            self.tokens -= 1
+            return True
+        return False
+
+
 @dataclass
 class ClientLog:
     scheduled: np.ndarray  # planned send time per original request (s from start); index = request id
     attempts: list[dict] = field(default_factory=list)  # one dict per attempt, times in s from start
-    retries_decided: list[float] = field(default_factory=list)  # time of each retry decision
+    retries_decided: list[float] = field(default_factory=list)  # time of each granted retry decision
+    retries_denied: list[float] = field(default_factory=list)  # time of each retry denied by the budget
+    budget_levels: list[tuple[float, Fraction]] | None = None  # (time, token level after a change); None: no budget
 
 
 async def run_generator(
@@ -53,6 +77,7 @@ async def run_generator(
     grace_s: float,
     connections: int = 4,
     start_at: float | None = None,
+    budget: RetryBudget | None = None,
 ) -> ClientLog:
     """Open-loop client: originals on the Poisson schedule, each attempt with its own deadline.
 
@@ -61,12 +86,16 @@ async def run_generator(
     [0, backoff_ms[k]] (full jitter) and is retried, at most len(backoff_ms) times.
     Originals stop at duration_s; scheduled retries may still go out during the grace
     period; attempts still open at the end are recorded as timeouts. With start_at
-    (wall clock), time 0 is that shared run start instead of now + 0.1 s.
+    (wall clock), time 0 is that shared run start instead of now + 0.1 s. With a budget,
+    each original sent adds a token and a retry is only scheduled if it gets one at the
+    moment it is decided; a denied retry ends the request (plan/11 step 9).
     """
     loop = asyncio.get_running_loop()
     streams = [await asyncio.open_connection(host, port) for _ in range(connections)]
     writers = [writer for _, writer in streams]
     log = ClientLog(np.asarray(schedule))
+    if budget is not None:
+        log.budget_levels = [(0.0, budget.tokens)]
     open_attempts: dict[tuple[int, int], tuple[dict, asyncio.TimerHandle]] = {}
     sends = 0
     closed = False
@@ -86,6 +115,9 @@ async def run_generator(
         row = {"request_id": request_id, "attempt": attempt, "send_ts": t, "deadline_ts": t + timeout_s,
                "end_ts": None, "outcome": None, "latency_ms": None}
         log.attempts.append(row)
+        if attempt == 0 and budget is not None:
+            budget.original_sent()
+            log.budget_levels.append((t, budget.tokens))
         send_ts = time.time()  # wall clock in the message: shared by all processes on the host
         writers[sends % connections].write(encode(Request(request_id, attempt, send_ts, send_ts + timeout_s)))
         sends += 1
@@ -104,6 +136,11 @@ async def run_generator(
         else:
             row["outcome"], row["end_ts"], row["latency_ms"] = outcome, t, (t - row["send_ts"]) * 1000
         if row["outcome"] != "ok" and retries and attempt < len(backoff_ms) and not closed:
+            if budget is not None:
+                if not budget.take_for_retry():
+                    log.retries_denied.append(t)  # denied: the request ends with this attempt's outcome
+                    return
+                log.budget_levels.append((t, budget.tokens))
             log.retries_decided.append(t)
             wait_s = jitter.uniform(0, backoff_ms[attempt]) / 1000
             loop.call_later(wait_s, send, request_id, attempt + 1)
@@ -148,12 +185,21 @@ def attempt_rows(log: ClientLog, run_id: str) -> list[dict]:
     } for r in rows]
 
 
+def budget_level_at(times: list[float], levels: list[Fraction], t: float) -> float:
+    """Token level at time t: the last change strictly before t, 3 decimals."""
+    return round(float(levels[bisect.bisect_left(times, t) - 1]), 3)
+
+
 def per_second_rows(log: ClientLog, seconds: int) -> list[dict]:
-    """Rows for client_per_second.csv. Budget columns follow in step 9."""
+    """Rows for client_per_second.csv; budget_tokens = level at the end of each second."""
     attempt = np.array([r["attempt"] for r in log.attempts])
     sent = np.array([r["send_ts"] for r in log.attempts])
     ended = np.array([r["end_ts"] for r in log.attempts])
     decided = np.array(log.retries_decided)
+    denied = np.array(log.retries_denied)
+    if log.budget_levels is not None:
+        level_times = [time_ for time_, _ in log.budget_levels]
+        levels = [level for _, level in log.budget_levels]
     first_sent = np.full(len(log.scheduled), np.nan)
     first_sent[[r["request_id"] for r in log.attempts if r["attempt"] == 0]] = sent[attempt == 0]
     lag_ms = (first_sent - log.scheduled) * 1000
@@ -171,8 +217,8 @@ def per_second_rows(log: ClientLog, seconds: int) -> list[dict]:
             "attempts_original": originals,
             "attempts_retry": int((within(sent) & (attempt > 0)).sum()),
             "retries_scheduled": int(within(decided).sum()),
-            "retries_denied_budget": 0,
-            "budget_tokens": "",
+            "retries_denied_budget": int(within(denied).sum()),
+            "budget_tokens": "" if log.budget_levels is None else budget_level_at(level_times, levels, t + 1),
             "in_flight": int(((sent < t + 1) & (ended >= t + 1)).sum()),
             "send_lag_p99_ms": round(float(np.percentile(lags, 99)), 3) if len(lags) else "",
             "send_lag_max_ms": round(float(lags.max()), 3) if len(lags) else "",

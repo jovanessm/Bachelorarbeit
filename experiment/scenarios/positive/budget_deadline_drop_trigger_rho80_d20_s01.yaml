@@ -1,0 +1,7 @@
+# Pair smoke run (plan/11 step 10): retry budget + deadline drop.
+scenario_id: budget_deadline_drop_trigger_rho80_d20_s01
+kind: trigger
+config: budget_deadline_drop
+seed: 1
+rho: 0.8
+slowdown_s: 20

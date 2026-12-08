@@ -1,6 +1,9 @@
 """Simulated load generator (plan/02, step 4 rules): open-loop Poisson originals, timeout T per
 attempt, retries on timeout and error (R = 3) with exponential backoff and full jitter, starting
-at the moment of failure, fresh deadline per retry; one row per attempt."""
+at the moment of failure, fresh deadline per retry; one row per attempt. With the retry budget
+(step 9), a retry needs a token from the bucket."""
+
+from fractions import Fraction
 
 import numpy as np
 
@@ -8,7 +11,27 @@ from common.protocol import Request
 from common.scenario import Scenario
 from simulator.engine import Engine
 
-COUNTERS = ("intended_rate", "actual_rate", "attempts_original", "attempts_retry", "retries_scheduled")
+COUNTERS = ("intended_rate", "actual_rate", "attempts_original", "attempts_retry", "retries_scheduled",
+            "retries_denied_budget")
+
+
+class RetryBudget:
+    """Token bucket (plan/02, step 9): starts full with C tokens, +b per original sent (never above C),
+    a retry takes 1 token if at least 1 is there. Exact fractions from the text form (0.2 -> 1/5)."""
+
+    def __init__(self, ratio: float, capacity: float) -> None:
+        self.ratio = Fraction(str(ratio))
+        self.capacity = Fraction(str(capacity))
+        self.tokens = self.capacity
+
+    def add_original(self) -> None:
+        self.tokens = min(self.capacity, self.tokens + self.ratio)
+
+    def take_retry(self) -> bool:
+        if self.tokens < 1:
+            return False
+        self.tokens -= 1
+        return True
 
 
 class Client:
@@ -22,6 +45,9 @@ class Client:
         self.rate = rate
         self.window_end = window_end
         self.retries = scenario.config != "no_retry"
+        self.budget = None
+        if scenario.config in ("budget", "budget_deadline_drop"):
+            self.budget = RetryBudget(scenario.budget_ratio, scenario.budget_capacity)
         self.send_to = None  # set by the run: gateway.receive(request)
         self.next_id = 0
         self.attempts: list[dict] = []  # client_attempts rows, in send order
@@ -39,6 +65,8 @@ class Client:
 
     def send_original(self) -> None:
         self.counts["actual_rate"][int(self.engine.now)] += 1
+        if self.budget is not None:
+            self.budget.add_original()
         request_id = self.next_id
         self.next_id += 1
         self._send(request_id, 0)
@@ -76,9 +104,13 @@ class Client:
         row.update(end_ts=row["deadline_ts"], outcome="timeout", latency_ms=self.scenario.timeout_s * 1000)
 
     def _retry(self, row: dict) -> None:
-        """Retry the failed attempt after a random wait in [0, backoff] from now."""
+        """Retry the failed attempt after a random wait in [0, backoff] from now. With the budget, the
+        token is taken now; a denied retry ends the request (its last outcome stays)."""
         attempt = row["attempt"]
         if not self.retries or attempt == self.scenario.max_retries:
+            return
+        if self.budget is not None and not self.budget.take_retry():
+            self.counts["retries_denied_budget"][int(self.engine.now)] += 1
             return
         self.counts["retries_scheduled"][int(self.engine.now)] += 1
         wait = self.jitter.uniform(0, self.scenario.backoff_ms[attempt] / 1000)
@@ -93,6 +125,7 @@ class Client:
     def sample(self, t: int) -> None:
         """Row for second t; in_flight is the state at the end of the second. No send lag in the simulator."""
         lag = 0.0 if self.counts["intended_rate"][t] > 0 else ""
+        tokens = "" if self.budget is None else round(float(self.budget.tokens), 3)
         self.rows.append({"t": t, **{name: self.counts[name][t] for name in COUNTERS},
-                          "retries_denied_budget": 0, "budget_tokens": "", "in_flight": len(self.open),
+                          "budget_tokens": tokens, "in_flight": len(self.open),
                           "send_lag_p99_ms": lag, "send_lag_max_ms": lag})

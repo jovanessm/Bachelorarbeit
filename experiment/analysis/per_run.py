@@ -35,7 +35,7 @@ def load_table(run_dir: Path, table: str) -> pd.DataFrame:
     """One run table as numbers (column check by common.logs)."""
     frame = pd.DataFrame(read_table(run_dir, table), columns=TABLES[table])  # keeps the columns when empty
     for column in frame.columns:
-        if column not in ("run_id", "outcome", "budget_tokens"):
+        if column not in ("run_id", "outcome"):  # budget_tokens: numbers, empty without a budget
             frame[column] = pd.to_numeric(frame[column].replace("", np.nan))  # empty cell = no value
     return frame
 

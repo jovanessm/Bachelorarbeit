@@ -1,0 +1,7 @@
+# Positive control retry budget (plan/11 step 9): moderate load, short slowdown.
+scenario_id: budget_trigger_rho70_d5_s02
+kind: trigger
+config: budget
+seed: 2
+rho: 0.7
+slowdown_s: 5

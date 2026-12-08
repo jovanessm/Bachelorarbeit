@@ -8,7 +8,7 @@ import pandas as pd
 
 from common.protocol import Response, decode_request, encode
 from common.scenario import Scenario
-from runner.run_one import drain_time, failed_dir, model_drain_time, server_env
+from runner.run_one import drain_time, failed_dir, server_env
 from testbed.control import PerSecondLog
 from testbed.generator import run_generator
 
@@ -72,22 +72,22 @@ def test_generator_counts_from_the_shared_start():
         assert abs(row["send_ts"] - (wall - at)) < 0.005
 
 
-def test_model_drain_time():
-    # B = (80 − 50) · 20 = 600, (600 − 100) / (100 − 80) = 25 s (plan/04)
-    assert model_drain_time(SCENARIO, 100) == 25.0
-    short = SCENARIO.model_copy(update={"slowdown_s": 2})  # B = 60 < μT: no stale backlog to drain
-    assert model_drain_time(short, 100) is None
-
-
 def test_drain_time_from_backend_log():
+    # row t = state at time t + 1. N = 600 − 20·(t − 30) is below 100 first in row 56 = time 57;
+    # the slowdown ends at 50, so the queue was below μT 7 s after it
     backend = pd.DataFrame({"t": range(100), "in_system": [5] * 30 + [600 - 20 * i for i in range(30)] + [5] * 40})
-    # slowdown ends at 50: N = 600 − 20·(t − 30) is below 100 first at t = 56
-    assert drain_time(backend, 50, 100) == 6
+    assert drain_time(backend, 50, 100) == 7
     assert drain_time(pd.DataFrame({"t": range(100), "in_system": [500] * 100}), 50, 100) is None
+    # already below μT at the moment the slowdown ends (row 49 = time 50): 0 s
+    assert drain_time(pd.DataFrame({"t": range(100), "in_system": [5] * 100}), 50, 100) == 0
 
 
 def test_server_env_from_scenario():
-    assert server_env(SCENARIO) == {"WORKERS": "4", "SERVICE_MS": "40", "ERROR_RATE": "0.01", "SEED": "1"}
+    assert server_env(SCENARIO) == {"WORKERS": "4", "SERVICE_MS": "40", "ERROR_RATE": "0.01", "SEED": "1",
+                                    "DEADLINE_DROP": "0", "NOMINAL_SERVICE_MS": "40"}
+    for config, on in (("deadline_drop", "1"), ("budget_deadline_drop", "1"), ("budget", "0"), ("no_retry", "0")):
+        s = SCENARIO.model_copy(update={"config": config})
+        assert server_env(s)["DEADLINE_DROP"] == on
 
 
 def test_failed_dir_never_overwrites(tmp_path):

@@ -1,0 +1,7 @@
+# Positive control deadline drop (plan/11 step 10): large stale backlog (the step 6 scenario).
+scenario_id: deadline_drop_trigger_rho80_d20_s03
+kind: trigger
+config: deadline_drop
+seed: 3
+rho: 0.8
+slowdown_s: 20
