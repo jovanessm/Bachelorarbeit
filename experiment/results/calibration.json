@@ -1,0 +1,13 @@
+{
+  "mu": 97.44,
+  "service_ms_p50": 40.936,
+  "service_ms_p99": 42.27,
+  "logging_overhead_pct": 0.0,
+  "generator_max_deviation_pct": 0.716,
+  "generator_send_lag_p99_ms": 2.032,
+  "somaxconn": 4096,
+  "nofile": 65536,
+  "machine": "fedora",
+  "git_commit": "50a36c95b6e9c2f1c8a7e2aca50700a51a20e806",
+  "created_at": "2026-12-08T17:00:48+00:00"
+}
