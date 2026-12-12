@@ -95,3 +95,33 @@ def test_failed_dir_never_overwrites(tmp_path):
     assert failed_dir(run_dir).name == "tb_x_failed"
     (tmp_path / "tb_x_failed").mkdir()
     assert failed_dir(run_dir).name == "tb_x_failed2"
+
+
+def test_idle_probes_measure_each_request_and_count_a_missing_answer_as_t(monkeypatch):
+    """Step 12: idle latency. A fake gateway answers after ~20 ms, the 3rd probe never, and the
+    late answer to it arrives during the 4th probe (must not be taken as the 4th's answer)."""
+    import runner.run_one as ro
+    from common.protocol import Response, decode_request, encode
+
+    async def scenario():
+        async def handle(reader, writer):
+            n = 0
+            async for line in reader:
+                n += 1
+                request = decode_request(line)
+                if n == 3:
+                    continue  # no answer within T
+                await asyncio.sleep(0.02)
+                if n == 4:
+                    writer.write(encode(Response(id=-3, attempt=0, status="ok")))  # late answer to probe 3
+                writer.write(encode(Response(id=request.id, attempt=0, status="ok")))
+            writer.close()  # the server only finishes closing once every connection is closed
+        server = await asyncio.start_server(handle, "127.0.0.1", 0)
+        monkeypatch.setattr(ro, "GATEWAY", server.sockets[0].getsockname()[1])
+        async with server:
+            return await ro.idle_probes(0.2)
+
+    latencies = asyncio.run(scenario())
+    assert len(latencies) == 20
+    assert latencies[2] == 200.0  # T = 0.2 s
+    assert all(15 <= x < 150 for i, x in enumerate(latencies) if i != 2)

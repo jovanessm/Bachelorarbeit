@@ -55,6 +55,32 @@ Progress: `grep "^==" data/step6.log`. Summary afterwards:
 grep -E "^==|outcome|last 30 s|drain|day-1" data/step6.log
 ```
 
+## Batches (step 12)
+Always inside tmux. The batch checks the CPU governor itself and refuses to start without `performance`.
+```bash
+taskset -c 3 uv run python -m runner.run_batch tb <name> <scenario files or folders> --seed <n>
+```
+- Runs one scenario after another in shuffled order (seed recorded), then the extended runs.
+- Flagged runs (host CPU, generator lag, idle latency) and failed runs are repeated at the end (`_rerun1`, `_rerun2`), then given up.
+- **After a crash, reboot or kill:** run `sudo cpupower frequency-set -g performance`, then the same command again. It continues where it stopped; the interrupted run is kept as `<run_id>_failed`.
+- A new batch refuses to start if run folders with its run_ids already exist (move old pilot runs away first).
+- Simulator: `uv run python -m runner.run_batch sim <name> scenarios/sim_trigger/ scenarios/sim_healthy/` (parallel, minutes).
+
+**Progress overnight** (a short SSH login and one command do not disturb the runs):
+```bash
+tail -n 5 data/batches/<name>/progress.csv
+```
+Do **not** rsync, build or run anything else while a batch runs (rsync uses CPU and disk for many seconds). Copy results after the batch has finished. If it cannot wait: `rsync --rsync-path="taskset -c 0,4 nice -n 19 rsync" …` (core 0, low priority).
+
+### Step 12 check: kill and resume (~30 min)
+```bash
+taskset -c 3 uv run python -m runner.run_batch tb runner_check scenarios/runner_check/ --seed 1
+```
+1. While the 3rd run is going, from a second SSH session: `pkill -9 -f "runner.run_batch|runner.run_one"` (crash).
+2. Resume with the same command. Between two runs (right after a `[n/10]` line), press Ctrl-C once.
+3. Resume again and let it finish (incl. one extended baseline run, ~11 min).
+4. Send me `data/batches/runner_check/order.csv`, `progress.csv` and `ls -d data/tb_*_s9[01]*`.
+
 ## Copy results to the Mac
 See `rsync.md`.
 
