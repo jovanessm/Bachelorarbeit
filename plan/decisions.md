@@ -89,3 +89,6 @@
 | 2026-12-12 | H2 large backlog = measured baseline N at end of slowdown (median over seeds) ≥ 3 × μT; H5 thresholds and agreement criterion (≥ 80%, B ±30 pp) confirmed as proposed |
 | 2026-12-12 | CI methods: H4 Welch's t-interval for the difference of means, band = sample SD of baseline runs; H2 median TTR by Kaplan–Meier convention (censored if fewer than half recover), percentile bootstrap of the median difference (10,000 resamples within each configuration, fixed analysis seed) |
 | 2026-12-12 | Step 8 done: model predictions with μ = 97.44 committed (a0befb9) before the main runs |
+| 2026-12-12 | No CPU temperature check on Fedora (testbed load 1–3%); simulator cross-check on Fedora dropped after a hard crash under full load; simulator runs on the Mac only (reference set) |
+| 2026-12-12 | Step 13: order 13a/13b/13c; tables in results/, figures as PDF in results/figures/; per-run table from per_run.csv + raw tables (n_end_slowdown, wasted work = expired work ÷ (c·(D + 120 s)), attempts_last30); per-cell fields with Kaplan–Meier quantiles; A/B/C picker rule with tie-breaks fixed before the per-cell map; H1 test; H5 comparisons by bootstrap as H2; H4 metric definitions; model vs. simulator comparison set |
+| 2026-12-12 | Testbed scenarios picked by the fixed rule: A = 60%/2 s, B = 90%/2 s, C = 80%/20 s (frozen with their 75 files) |
