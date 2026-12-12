@@ -5,10 +5,10 @@
 - Leseprobe: required content and length (planned: analytical model + methodology).
 - Thresholds in H2, H5 and the agreement criterion (🟡 proposals in `01`), including "large backlog" N ≥ 3 × μT. Proposal 🟡 for H2's cells: measured baseline N at end of slowdown (median over seeds) ≥ 3 × μT, not the model's B. Fix before the main runs.
 - H2 and H4: how the 95% confidence interval of the difference is computed (e.g. bootstrap over runs; for H2 with censored times to recovery). Fix before the main runs.
-- Loads for testbed healthy-state runs (proposal 60% and 90%).
 - Phase 2 only (fix at the go decision, end of week 4): breaker threshold and open time; shedding limit L (+ sweep for H3).
 
 ## Decided ✅ (details in `decisions.md` and the linked files)
+- Testbed healthy-state loads 60% and 90% (2026-12-12, `03`).
 - CPU pinning on Fedora (2026-12-01): backend CPU 1, gateway CPU 2, generator CPU 3 (`cpuset` in compose; `taskset -c 3` while the generator runs on the host); core 0 (CPUs 0, 4) left to OS, Docker, SSH. Siblings: 0/4, 1/5, 2/6, 3/7 (`lscpu -e`). OS not confined to core 0; the host CPU log shows interference. Replaces the placeholder `cpus: 1.0`.
 - Backend: 4 workers × 40 ms service time (design μ = 100); measured μ from calibration used everywhere (`01`, `06`). 40 ms = configured testbed service time; the simulator uses the effective S_eff = c ÷ μ_measured, nominal S for deadline drop stays 40 ms (2026-12-08).
 - Testbed transport: plain asyncio TCP, JSON lines, a few persistent multiplexed connections per hop (`02`).
@@ -18,7 +18,7 @@
 - Retry budget: b = 20%, C = 10 tokens, starts full (`02`).
 - Healthy-state runs per configuration, no trigger, 1% random errors, so the cost of the retry budget (and in phase 2 of the breaker) becomes visible (`03`).
 - Simulator grid: 5 loads (50–90%) × 6 slowdown durations (1–40 s), k = 2, 10 seeds (`03`).
-- Extended testbed runs: at most one repetition per cell (configuration × scenario), the first non-recovering one or one picked at random; priority if time is short: baseline → cells near the recovery boundary → cells where the simulator disagrees. Others labelled "non-recovery, not extended". Core estimate ~6 runs, ~1 h (`03`).
+- Extended testbed runs: at most one repetition per cell (configuration × scenario), the first non-recovering one or one picked at random (made precise 2026-12-12: the lowest seed among runs classed `not_extended`); priority if time is short: baseline → cells near the recovery boundary → cells where the simulator disagrees. Others labelled "non-recovery, not extended". Core estimate ~6 runs, ~1 h (`03`).
 - Timeouts: one client timeout T; fresh deadline per retry (attempt send time + T); the gateway's wait limit is the remaining attempt deadline (in phase 2 the breaker counts slow calls as failures).
 - 1% random errors in all runs, trigger and healthy-state (`01`).
 - H2 test: 95% CI of the difference in median time to recovery (budget − deadline drop), supports / refutes / inconclusive like H4; replaces "≥ 2 ×" (`01`).

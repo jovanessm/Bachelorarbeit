@@ -17,6 +17,6 @@ Practitioners know several countermeasures, but nobody says **which one to use w
 
 ## Status (2026-12-01)
 - Exposé v3 sent 29.11.2026 (`expose/v3`). Known differences to the plan: its risk paragraph still says "week 2 / week 4" (plan now uses phases, `06`); its recovery rule predates the 30.11 change (5 s mean, `01`).
-- Implementation (`11`): steps 0–10 done (week-2 checkpoint passed; testbed and simulator agree; model script with A3′; retry budget and deadline drop pass their positive controls in both environments, deadline drop with the revised 25 s criterion). Step 11 calibration code done, Fedora calibration open. Measurement machine hardened (sleep masked, `nouveau` off). Next: calibration on Fedora, then step 12.
+- Implementation (`11`): steps 0–11 done (week-2 checkpoint passed; testbed and simulator agree; model script with A3′; retry budget and deadline drop pass their positive controls in both environments; calibration on Fedora: μ = 97.44, repeat identical). Measurement machine hardened (sleep masked, `nouveau` off). Next: step 12 (runner + grid).
 - Machines: Mac (development, pilots), Apple Silicon, 10 cores. Fedora laptop (main runs): Intel i5-8265U, 4 physical cores / 8 threads, 7.6 GB RAM, kernel 7.3.6, Fedora 45, Docker 29.10.1, Compose v5.8.1, performance governor via `cpupower` (not persistent across reboots); reached from the Mac via Tailscale SSH (`tailscale-setup.md`).
 - Simulator feasibility prototype exists (not thesis code): baseline gets stuck, no-retry control recovers.

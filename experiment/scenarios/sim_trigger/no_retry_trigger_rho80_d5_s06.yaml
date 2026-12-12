@@ -1,0 +1,28 @@
+scenario_id: no_retry_trigger_rho80_d5_s06
+kind: trigger
+config: no_retry
+seed: 6
+rho: 0.8
+slowdown_s: 5.0
+warmup_s: 30.0
+trigger_at_s: 30.0
+reference_window_s:
+- 10.0
+- 30.0
+observe_s: 120.0
+measure_s: 120.0
+grace_s: 5.0
+timeout_s: 1.0
+max_retries: 3
+backoff_ms:
+- 100
+- 200
+- 400
+jitter: full
+budget_ratio: 0.2
+budget_capacity: 10.0
+nominal_service_ms: 40.0
+workers: 4
+service_ms: 40.0
+slowdown_factor: 2.0
+error_rate: 0.01

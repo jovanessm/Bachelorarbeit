@@ -16,7 +16,7 @@
 | Positive controls (simulator + testbed, before main runs): 2 mechanisms × 3 reps, plus nominal vs. true S check (~10 seeds) | ~20 | minutes / ~30 min |
 | Testbed calibration | | 1–2 h |
 | Testbed trigger runs: 5 × 3 scenarios (mild, boundary, severe) × 5 reps | 75 | ~4.4 h (~3.5 min/run) |
-| Testbed healthy-state: 4 configurations × 2 loads (60%, 90% 🟡) × 5 reps, no trigger | 40 | ~2 h (~3 min/run) |
+| Testbed healthy-state: 4 configurations × 2 loads (60%, 90% ✅ 2026-12-12) × 5 reps, no trigger | 40 | ~2 h (~3 min/run) |
 | Testbed extended runs | ~6 | ~1 h |
 
 Total core ≈ 9–10 h machine time, 2 nights. Plan one full rerun.
@@ -50,7 +50,7 @@ One scenario per mechanism where it should clearly work; part of mechanism verif
 ## Machine and protocol ✅
 - Main testbed batch on one **dedicated Linux machine** (old laptop with Fedora ✅ 2026-11-27). Develop and pilot on the Mac.
 - All compared runs on the same machine; calibrate on that machine; report specs.
-- Runs strictly sequential; **randomized order**; automatic flagging (host CPU, generator lag, idle latency) and rerun of flagged runs.
+- Runs strictly sequential; **randomized order**; automatic flagging (host CPU, generator lag, idle latency; thresholds in `11` step 12, 2026-12-12) and rerun of flagged runs.
 
 ## Data reduction ✅
 per request → per second → **per run summary** → **per cell** (config × load × duration: share recovered, median TTR, spread) → **decision table**. Raw data stays out of Git (archive at the end).
