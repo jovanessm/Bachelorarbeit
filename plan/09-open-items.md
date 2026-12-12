@@ -3,11 +3,10 @@
 ## Decisions ❓
 - Official registration date (calendar itself is fixed in `06`).
 - Leseprobe: required content and length (planned: analytical model + methodology).
-- Thresholds in H2, H5 and the agreement criterion (🟡 proposals in `01`), including "large backlog" N ≥ 3 × μT. Proposal 🟡 for H2's cells: measured baseline N at end of slowdown (median over seeds) ≥ 3 × μT, not the model's B. Fix before the main runs.
-- H2 and H4: how the 95% confidence interval of the difference is computed (e.g. bootstrap over runs; for H2 with censored times to recovery). Fix before the main runs.
 - Phase 2 only (fix at the go decision, end of week 4): breaker threshold and open time; shedding limit L (+ sweep for H3).
 
 ## Decided ✅ (details in `decisions.md` and the linked files)
+- Thresholds in H2, H5 and the agreement criterion confirmed; H2 cells = measured baseline N at the end of the slowdown (median over seeds) ≥ 3 × μT; CI: H4 Welch's t-interval, H2 Kaplan–Meier median + percentile bootstrap (10,000 resamples, fixed seed) (2026-12-12, `01`).
 - Testbed healthy-state loads 60% and 90% (2026-12-12, `03`).
 - CPU pinning on Fedora (2026-12-01): backend CPU 1, gateway CPU 2, generator CPU 3 (`cpuset` in compose; `taskset -c 3` while the generator runs on the host); core 0 (CPUs 0, 4) left to OS, Docker, SSH. Siblings: 0/4, 1/5, 2/6, 3/7 (`lscpu -e`). OS not confined to core 0; the host CPU log shows interference. Replaces the placeholder `cpus: 1.0`.
 - Backend: 4 workers × 40 ms service time (design μ = 100); measured μ from calibration used everywhere (`01`, `06`). 40 ms = configured testbed service time; the simulator uses the effective S_eff = c ÷ μ_measured, nominal S for deadline drop stays 40 ms (2026-12-08).

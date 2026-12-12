@@ -85,3 +85,7 @@
 | 2026-12-12 | Step 12: testbed batch refuses to start unless the CPU governor is `performance`; extended testbed run per cell = lowest seed among runs classed `not_extended` (only those change class through an extension) |
 | 2026-12-12 | Step 12 additions: testbed runs write flags.json (read by the batch); simulator batch writes per_run.csv for trigger runs (run.py unchanged); a killed run counts as a failed try |
 | 2026-12-12 | Pilot run folders (steps 6–10, design μ = 100) moved to `data/pilot/` on Mac and Fedora, so main-run ids never collide with them |
+| 2026-12-12 | Step 12 done: kill + resume check on Fedora passed (runner_check batch, pkill -9 and Ctrl-C, 10/10 ok, extended run lowest seed, no flags) |
+| 2026-12-12 | H2 large backlog = measured baseline N at end of slowdown (median over seeds) ≥ 3 × μT; H5 thresholds and agreement criterion (≥ 80%, B ±30 pp) confirmed as proposed |
+| 2026-12-12 | CI methods: H4 Welch's t-interval for the difference of means, band = sample SD of baseline runs; H2 median TTR by Kaplan–Meier convention (censored if fewer than half recover), percentile bootstrap of the median difference (10,000 resamples within each configuration, fixed analysis seed) |
+| 2026-12-12 | Step 8 done: model predictions with μ = 97.44 committed (a0befb9) before the main runs |
